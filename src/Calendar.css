@@ -1,0 +1,46 @@
+/* Темная тема для календаря */
+.calendar-container .react-calendar {
+  width: 100%;
+  background: #1a1a1a;
+  color: white;
+  border: 1px solid #333;
+  border-radius: 8px;
+  font-family: sans-serif;
+}
+
+.calendar-container .react-calendar__tile {
+  color: white;
+}
+
+.calendar-container .react-calendar__tile:enabled:hover {
+  background-color: #333;
+}
+
+.react-calendar__tile--active {
+  background: none !important; 
+  color: white !important;
+  outline: 2px solid #4CAF50; 
+  border-radius: 4px;
+}
+
+.exception-tile {
+  background-color: #d32f2f !important; 
+  color: white !important;
+  border-radius: 4px;
+}
+
+.exception-tile:hover {
+  background-color: #b71c1c !important;
+}
+
+.react-calendar__navigation button {
+  color: white;
+}
+
+
+.react-calendar__tile--now {
+  background: #333 !important;
+  color: #4CAF50 !important;
+  font-weight: bold;
+}
+
