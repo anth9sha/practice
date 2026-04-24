@@ -7,11 +7,6 @@ from models import Dependency as OrmDependency
 import uuid
 from datetime import datetime
 
-# Предполагается, что эти модули у вас уже есть
-# from database import SessionLocal, engine
-# from models import Base, Project as OrmProject
-# from db_funcs import ProjectRepository
-
 class Task:
     def __init__(self, id, duration):
         self.id = id
@@ -36,14 +31,13 @@ def get_task_by_id(tasks, task_id):
     return next((t for t in tasks if t.id == task_id), None)
 
 def parse_hour(time_value):
-    #Преобразует '09:00' или 9 в целое число 9.
+    #Преобразует '09:00' целое число 9
     if isinstance(time_value, str) and ":" in time_value:
         return int(time_value.split(":")[0])
     return int(time_value)
 
 
 def get_finish_date(start_date, duration_hours, holidays, project_settings):
-    # Теперь мы безопасно извлекаем часы
     work_start = parse_hour(project_settings['workingHours']['start'])
     work_end = parse_hour(project_settings['workingHours']['end'])
 
@@ -157,9 +151,8 @@ def topological_sort(tasks, dependencies):
 
 
 def calculate_cpm_full(sorted_tasks, dependencies, proj_start, holidays_set, settings):
-    # Исправлено: Даты считаются строго через datetime, а не через 0/float
 
-    # --- ПРЯМОЙ ПРОХОД ---
+    # ПРЯМОЙ ПРОХОД
     for task in sorted_tasks:
         incoming = [d for d in dependencies if d.follower_id == task.id]
 
@@ -169,7 +162,7 @@ def calculate_cpm_full(sorted_tasks, dependencies, proj_start, holidays_set, set
             options = []
             for d in incoming:
                 pred = get_task_by_id(sorted_tasks, d.predecessor_id)
-                # Лаг добавляем через timedelta, так как оперируем датами
+                # Лаг добавляем через timedelta, работаем с датами
                 lag_delta = timedelta(hours=d.lag)
                 duration_delta = timedelta(hours=task.duration)
 
@@ -188,7 +181,7 @@ def calculate_cpm_full(sorted_tasks, dependencies, proj_start, holidays_set, set
 
     project_finish = max((t.ef for t in sorted_tasks), default=proj_start)
 
-    # --- ОБРАТНЫЙ ПРОХОД ---
+    # ОБРАТНЫЙ ПРОХОД
     for task in reversed(sorted_tasks):
         outgoing = [d for d in dependencies if d.predecessor_id == task.id]
 
@@ -213,8 +206,6 @@ def calculate_cpm_full(sorted_tasks, dependencies, proj_start, holidays_set, set
             task.lf = min(options) if options else project_finish
 
         task.ls = get_start_date(task.lf, task.duration, holidays_set, settings)
-
-        # Исправлено: Расчет резерва через total_seconds()
         diff = task.lf - task.ef
         task.float = diff.total_seconds() / 3600
         task.is_critical = (task.float <= 0.001)
@@ -224,15 +215,13 @@ def calculate_cpm_full(sorted_tasks, dependencies, proj_start, holidays_set, set
 
 def plan_project_schedule(project_id: uuid.UUID, db_session):
     repo = ProjectRepository(db_session)
-
-    # Подготовка данных
     db_project = repo.get_project_with_tasks(project_id)
     db_tasks = repo.get_tasks_by_project(project_id)
     db_deps = repo.get_dependencies_by_project(project_id)
 
     proj_start = db_project.start_date or datetime.now()
 
-    # Безопасное получение настроек из ORM-модели (замените на свои, если они хранятся иначе)
+    # Получение настроек
     holidays_set = {ex.exception_date for ex in getattr(db_project, 'calendar_exceptions', [])}
     settings = getattr(db_project, 'settings', {'workingHours': {'start': 9, 'end': 18}})
 
@@ -246,24 +235,15 @@ def plan_project_schedule(project_id: uuid.UUID, db_session):
         ) for d in db_deps
     ]
 
-    # 1. Проверяем на циклы
     if find_cycle(domain_tasks, domain_deps):
         raise ValueError("Ошибка: Обнаружен цикл в зависимостях.")
-
-    # 2. Сортируем
-    # Важно: перезаписываем domain_tasks отсортированным списком
     sorted_tasks = topological_sort(domain_tasks, domain_deps)
-
-    # 3. Считаем основные даты (Прямой и Обратный проход)
     calculate_cpm_full(sorted_tasks, domain_deps, proj_start, holidays_set, settings)
-
-    # 4. ОБНОВЛЯЕМ ORM МОДЕЛИ
     calc_results = {t.id: t for t in sorted_tasks}
 
     for db_task in db_tasks:
         res = calc_results.get(str(db_task.id))
         if res:
-            # Даты уже являются объектами datetime, дополнительный timedelta не нужен
             db_task.early_start = res.es
             db_task.early_finish = res.ef
             db_task.late_start = res.ls
@@ -272,6 +252,5 @@ def plan_project_schedule(project_id: uuid.UUID, db_session):
             db_task.total_float = int(res.float)
             db_task.is_critical = res.is_critical
 
-    # 5. Сохраняем
     db_session.commit()
     print("Даты проекта успешно рассчитаны и сохранены!")

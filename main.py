@@ -8,7 +8,6 @@ import planning_engine
 
 def calculate_project_schedule_service(project_id, db_session):
     try:
-        # В planning_engine.py должна быть эта функция, вызывающая шаги 1, 2, 3
         planning_engine.plan_project_schedule(project_id, db_session)
         return True, "Расчет выполнен успешно"
     except Exception as e:
@@ -21,7 +20,7 @@ if __name__ == "__main__":
         repo = ProjectRepository(db)
 
         try:
-            # 1. Создаем проект с настройками (явно задаем числа, чтобы не было ошибок)
+            # Создаем проект с настройками
             print("--- Создание данных ---")
             custom_settings = {
                 "workDays": [1, 2, 3, 4, 5],
@@ -29,12 +28,12 @@ if __name__ == "__main__":
             }
             new_project = repo.create_project(name="Веб-сервис Ганта", settings=custom_settings)
 
-            # 2. Создаем задачи
+            # Создаем задачи
             t1 = repo.create_task(new_project.id, "Аналитика", 16.0)
             t2 = repo.create_task(new_project.id, "Разработка", 8.0)
             t3 = repo.create_task(new_project.id, "Тестирование", 9.0)
 
-            # 3. Создаем связь (Finish-to-Start)
+            # Создаем связи
             dep = OrmDependency(
                 project_id=new_project.id,
                 predecessor_id=t1.id,
@@ -50,17 +49,16 @@ if __name__ == "__main__":
                 lag_hours=0
             )
             db.add(dep)
-            db.commit()  # Фиксируем структуру перед расчетом
+            db.commit()
 
             print(f"Проект создан: {new_project.id}")
 
-            # 4. Запуск расчета
+            # Запуск расчета
             print("\n--- Запуск планировщика ---")
             success, message = calculate_project_schedule_service(new_project.id, db)
 
             if success:
                 print(f"Результат: {message}")
-                # Перезагружаем задачи для проверки
                 tasks = repo.get_tasks_by_project(new_project.id)
                 for t in tasks:
                     print(f"Задача: {t.name}")
