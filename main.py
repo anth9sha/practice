@@ -26,12 +26,12 @@ if __name__ == "__main__":
                 "workDays": [1, 2, 3, 4, 5],
                 "workingHours": {"start": 9, "end": 18}
             }
-            new_project = repo.create_project(name="Веб-сервис Ганта", settings=custom_settings)
+            new_project = repo.create_project(name="тест", settings=custom_settings)
 
             # Создаем задачи
-            t1 = repo.create_task(new_project.id, "Аналитика", 16.0)
-            t2 = repo.create_task(new_project.id, "Разработка", 8.0)
-            t3 = repo.create_task(new_project.id, "Тестирование", 9.0)
+            t1 = repo.create_task(new_project.id, "задача1", 16.0)
+            t2 = repo.create_task(new_project.id, "задача2", 8.0)
+            t3 = repo.create_task(new_project.id, "задача3", 9.0)
 
             # Создаем связи
             dep = OrmDependency(
@@ -45,11 +45,11 @@ if __name__ == "__main__":
                 project_id=new_project.id,
                 predecessor_id=t2.id,
                 follower_id=t3.id,
-                type='FS',
+                type='FF',
                 lag_hours=0
             )
             db.add(dep)
-            db.commit()
+            db.flush()
 
             print(f"Проект создан: {new_project.id}")
 

@@ -236,7 +236,7 @@ def plan_project_schedule(project_id: uuid.UUID, db_session):
     ]
 
     if find_cycle(domain_tasks, domain_deps):
-        raise ValueError("Ошибка: Обнаружен цикл в зависимостях.")
+        raise ValueError("Обнаружен цикл в зависимостях.")
     sorted_tasks = topological_sort(domain_tasks, domain_deps)
     calculate_cpm_full(sorted_tasks, domain_deps, proj_start, holidays_set, settings)
     calc_results = {t.id: t for t in sorted_tasks}
