@@ -1,72 +1,54 @@
 import uuid
-from datetime import datetime
-from database import SessionLocal
-from db_funcs import ProjectRepository
-from models import Dependency as OrmDependency
-import planning_engine
-
-
-def calculate_project_schedule_service(project_id, db_session):
-    try:
-        planning_engine.plan_project_schedule(project_id, db_session)
-        return True, "Расчет выполнен успешно"
-    except Exception as e:
-        db_session.rollback()
-        return False, str(e)
-
+from infrastructure.db.database import SessionLocal
+from infrastructure.db.models import Project as OrmProject, Task as OrmTask, Dependency as OrmDependency
+from infrastructure.db.repositories import SqlAlchemyProjectRepository
+from application.services import ProjectSchedulingService
 
 if __name__ == "__main__":
-    with SessionLocal() as db:
-        repo = ProjectRepository(db)
+    # --- Шаг 1: Наполнение тестовой БД через ORM-инфраструктуру ---
+    with SessionLocal() as init_session:
+        print("--- Создание инфраструктурного состояния проекта ---")
+        project_id = uuid.uuid4()
+        custom_settings = {
+            "workDays": [1, 2, 3, 4, 5],
+            "workingHours": {"start": 9, "end": 18}
+        }
+        
+        db_project = OrmProject(id=project_id, name="Тестовый DDD проект", settings=custom_settings)
+        init_session.add(db_project)
+        
+        t1_id, t2_id, t3_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        t1 = OrmTask(id=t1_id, project_id=project_id, name="Задача 1", duration_hours=16.0)
+        t2 = OrmTask(id=t2_id, project_id=project_id, name="Задача 2", duration_hours=8.0)
+        t3 = OrmTask(id=t3_id, project_id=project_id, name="Задача 3", duration_hours=9.0)
+        init_session.add_all([t1, t2, t3])
+        
+        dep1 = OrmDependency(project_id=project_id, predecessor_id=t1_id, follower_id=t2_id, type='FF', lag_hours=0)
+        dep2 = OrmDependency(project_id=project_id, predecessor_id=t2_id, follower_id=t3_id, type='FF', lag_hours=0)
+        init_session.add_all([dep1, dep2])
+        
+        init_session.commit()
+        print(f"Проект успешно инициализирован в базе. ID: {project_id}\n")
 
-        try:
-            # Создаем проект с настройками
-            print("--- Создание данных ---")
-            custom_settings = {
-                "workDays": [1, 2, 3, 4, 5],
-                "workingHours": {"start": 9, "end": 18}
-            }
-            new_project = repo.create_project(name="тест", settings=custom_settings)
+    # --- Шаг 2: Выполнение чистого DDD Use Case ---
+    with SessionLocal() as session:
+        print("--- Оркестрация через Прикладной Сервис ---")
+        repository = SqlAlchemyProjectRepository(session)
+        scheduling_service = ProjectSchedulingService(repository, session)
+        
+        success, message = scheduling_service.calculate_and_save_schedule(project_id)
+        print(f"Результат выполнения сценария: {success} | Сообщение: {message}\n")
 
-            # Создаем задачи
-            t1 = repo.create_task(new_project.id, "задача1", 16.0)
-            t2 = repo.create_task(new_project.id, "задача2", 8.0)
-            t3 = repo.create_task(new_project.id, "задача3", 9.0)
-
-            # Создаем связи
-            dep = OrmDependency(
-                project_id=new_project.id,
-                predecessor_id=t1.id,
-                follower_id=t2.id,
-                type='FF',
-                lag_hours=0
-            )
-            dep = OrmDependency(
-                project_id=new_project.id,
-                predecessor_id=t2.id,
-                follower_id=t3.id,
-                type='FF',
-                lag_hours=0
-            )
-            db.add(dep)
-            db.flush()
-
-            print(f"Проект создан: {new_project.id}")
-
-            # Запуск расчета
-            print("\n--- Запуск планировщика ---")
-            success, message = calculate_project_schedule_service(new_project.id, db)
-
-            if success:
-                print(f"Результат: {message}")
-                tasks = repo.get_tasks_by_project(new_project.id)
-                for t in tasks:
-                    print(f"Задача: {t.name}")
-                    print(f"  Старт: {t.early_start} | Финиш: {t.early_finish}")
-                    print(f"  Критическая: {t.is_critical} | Резерв: {t.total_float}")
-            else:
-                print(f"Ошибка: {message}")
-
-        except Exception as e:
-            db.rollback()
-            print(f"Критический сбой: {e}")
+    # --- Шаг 3: Чтение через Доменный Агрегат для проверки ---
+    with SessionLocal() as read_session:
+        print("--- Контрольный вывод агрегированных данных ---")
+        repository = SqlAlchemyProjectRepository(read_session)
+        project_domain = repository.get_by_id(project_id)
+        
+        print(f"Проект: {project_domain.name}")
+        print("=" * 70)
+        for task in project_domain.tasks:
+            print(f"Задача: '{task.name}'")
+            print(f"  Ранний Старт: {task.early_start} | Ранний Финиш: {task.early_finish}")
+            print(f"  Резерв времени: {task.total_float} ч. | Критическая: {task.is_critical}")
+            print("-" * 70)
