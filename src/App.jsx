@@ -63,7 +63,8 @@ function App() {
     tasks, addTask, updateTask, 
     viewMode, setViewMode, 
     selectedTaskId, setSelectedTask, calendarExceptions, 
-    toggleException
+    toggleException,
+    taskHistory, undo
   } = useGanttStore();
 
   const [isModalOpen, setIsModalOpen] = React.useState(false);
@@ -98,6 +99,16 @@ function App() {
     setIsModalOpen(true);
   };
 
+React.useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault(); 
+        undo();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo]);
 
 const calculateTaskEnd = (startDate, durationHours, exceptions, settings) => {
   let endDate = new Date(startDate);
@@ -127,7 +138,7 @@ const calculateTaskEnd = (startDate, durationHours, exceptions, settings) => {
 
 
 
-  const ganttTasks = currentProjectTasks.map(t => {
+const ganttTasks = currentProjectTasks.map(t => {
   const currentProject = projects.find(p => p.id === currentProjectId);
   const settings = currentProject?.settings;
 
@@ -135,9 +146,10 @@ const calculateTaskEnd = (startDate, durationHours, exceptions, settings) => {
   
   const startH = parseInt(settings?.workingHours?.start || '9');
   const endH = parseInt(settings?.workingHours?.end || '18');
+  const workDays = settings?.workDays || [1, 2, 3, 4, 5];
   
   while (
-    !settings?.workDays?.includes(startDate.getDay()) || 
+    !workDays.includes(startDate.getDay()) || 
     calendarExceptions.includes(startDate.toDateString()) ||
     startDate.getHours() < startH || startDate.getHours() >= endH
   ) {
@@ -242,9 +254,25 @@ const calculateTaskEnd = (startDate, durationHours, exceptions, settings) => {
               <option value={ViewMode.Week}>Неделя</option>
             </select>
           </div>
-          <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button 
+              onClick={undo}
+              disabled={taskHistory.length === 0}
+              style={{ 
+                ...addButtonStyle, 
+                background: taskHistory.length === 0 ? '#444' : '#607d8b',
+                cursor: taskHistory.length === 0 ? 'not-allowed' : 'pointer',
+                opacity: taskHistory.length === 0 ? 0.6 : 1
+              }}
+              title="Отменить последнее действие (Ctrl+Z)"
+            >
+              ↩ Отменить
+            </button>
+            
+            <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
               + Добавить задачу
             </button>
+          </div>
         </header>
 
         {/* контент */}

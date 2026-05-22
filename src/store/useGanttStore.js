@@ -50,18 +50,32 @@ addProject: (projectData) => set((state) => {
   }),
 
   setTasks: (tasks) => set({ tasks }),
+
+taskHistory: [],
+  undo: () => set((state) => {
+    if (state.taskHistory.length === 0) return state; 
+    const previousTasks = state.taskHistory[state.taskHistory.length - 1];
+    return {
+      tasks: previousTasks,
+      taskHistory: state.taskHistory.slice(0, -1) 
+    };
+  }),
+
+
   
 addTask: (data) => set((state) => ({
-  tasks: [...state.tasks, { 
-    ...data, 
-    id: String(Math.random()), 
-    project_id: state.currentProjectId,
-    start: new Date(),
-    is_critical: false 
-  }]
-})),
+    taskHistory: [...state.taskHistory, state.tasks], 
+    tasks: [...state.tasks, { 
+      ...data, 
+      id: String(Math.random()), 
+      project_id: state.currentProjectId,
+      start: new Date(),
+      is_critical: false 
+    }]
+  })),
 
   updateTask: (updatedTask) => set((state) => ({
+    taskHistory: [...state.taskHistory, state.tasks], 
     tasks: state.tasks.map(t => t.id === updatedTask.id ? { ...t, ...updatedTask } : t)
   })),
 
