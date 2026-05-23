@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
 
-// ИСПРАВЛЕНО: Добавили initialData в список принимаемых параметров
+
 export const TaskModal = ({ isOpen, onClose, onSave, availableTasks = [], initialData = null }) => {
   const [name, setName] = useState('');
   const [duration, setDuration] = useState(8);
   const [dependency, setDependency] = useState('');
   const [depType, setDepType] = useState('FS'); 
   const [color, setColor] = useState('#1976d2');
+  const [showColorPicker, setShowColorPicker] = useState(false);
 
-  // ИСПРАВЛЕНО: Эффект теперь видит initialData и работает корректно
+ 
   React.useEffect(() => {
     if (isOpen && initialData) {
       setName(initialData.name || '');
       setDuration(initialData.duration_hours || 8);
       setColor(initialData.color || '#1976d2');
-      // Безопасно берем ID первой зависимости
       const firstDep = initialData.dependencies && initialData.dependencies[0];
       setDependency(firstDep ? firstDep.targetId : '');
       setDepType(firstDep ? firstDep.type : 'FS');
@@ -44,7 +44,7 @@ export const TaskModal = ({ isOpen, onClose, onSave, availableTasks = [], initia
     <div style={overlayStyle}>
       <div style={modalStyle}>
         <h3 style={{ marginTop: 0 }}>
-          {initialData ? '✏️ Редактирование' : '➕ Новая задача'}
+          {initialData ? ' Редактирование' : '➕ Новая задача'}
         </h3>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           
@@ -79,9 +79,30 @@ export const TaskModal = ({ isOpen, onClose, onSave, availableTasks = [], initia
             </label>
           )}
 
-          <label style={labelStyle}>Цвет категории
-            <input type="color" style={{ ...inputStyle, height: '35px', padding: '2px' }} value={color} onChange={e => setColor(e.target.value)} />
-          </label>
+           <label style={labelStyle}>Цвет категории</label>
+          {!showColorPicker ? (
+            <div 
+              onClick={() => setShowColorPicker(true)} 
+              style={{ width: '100%', height: '35px', background: color, borderRadius: '4px', cursor: 'pointer', border: '1px solid #444' }}
+              title="Нажмите, чтобы изменить цвет"
+            />
+          ) : (
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <input 
+                type="color" 
+                style={{ ...inputStyle, height: '35px', padding: '2px', flex: 1, cursor: 'pointer' }} 
+                value={color} 
+                onChange={e => setColor(e.target.value)} 
+              />
+              <button 
+                type="button" 
+                onClick={() => setShowColorPicker(false)} 
+                style={{ padding: '0 15px', background: '#607d8b', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+              >
+                ОК
+              </button>
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
             <button type="submit" style={saveBtnStyle}>
