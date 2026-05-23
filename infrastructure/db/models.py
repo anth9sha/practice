@@ -35,6 +35,7 @@ class Task(Base):
     parent_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey('tasks.id', ondelete='CASCADE'))
     name: Mapped[str] = mapped_column(String, nullable=False)
     duration_hours: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), default=60)
+    color: Mapped[Optional[str]] = mapped_column(String, default='#1976d2')
     
     early_start: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     early_finish: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))

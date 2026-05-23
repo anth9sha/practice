@@ -45,7 +45,8 @@ class Task:
         late_start: Optional[datetime] = None,
         late_finish: Optional[datetime] = None,
         total_float: float = 0.0,
-        is_critical: bool = False
+        is_critical: bool = False,
+        color: str = '#1976d2'
     ):
         self.id = id
         self.name = name
@@ -59,6 +60,7 @@ class Task:
         self.late_finish = late_finish
         self.total_float = total_float
         self.is_critical = is_critical
+        self.color = color
 
 
 class Project:

@@ -58,15 +58,19 @@ const TaskDetailsTable = ({ task, onClose, onEdit }) => (
 const detailBoxStyle = { background: '#1a1a1a', padding: '15px', borderRadius: '6px', border: '1px solid #333' };
 
 function App() {
-  const { 
-    projects, addProject, currentProjectId, setCurrentProject,
-    tasks, addTask, updateTask, 
-    viewMode, setViewMode, 
-    selectedTaskId, setSelectedTask, calendarExceptions, 
-    toggleException,
-    taskHistory, undo
-  } = useGanttStore();
+    const {
+        projects, addProject, currentProjectId, setCurrentProject,
+        tasks, addTask, updateTask,
+        viewMode, setViewMode,
+        selectedTaskId, setSelectedTask, calendarExceptions,
+        toggleException,
+        undoStack, redoStack, undo, redo,
+        fetchProjects, moveTaskStart
+      } = useGanttStore();
 
+    React.useEffect(() => {
+      fetchProjects();
+    }, []);
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingTask, setEditingTask] = React.useState(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = React.useState(false);
@@ -110,85 +114,42 @@ React.useEffect(() => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo]);
 
-const calculateTaskEnd = (startDate, durationHours, exceptions, settings) => {
-  let endDate = new Date(startDate);
-  let remainingHours = durationHours;
+const ganttTasks = currentProjectTasks
+  .filter(t => t.early_start && t.early_finish) // только рассчитанные
+  .map(t => {
+    const startDate = new Date(t.early_start)
+    const endDate = new Date(t.early_finish)
+    const taskColor = t.is_critical ? '#f44336' : (t.color || '#1976d2')
 
-  const startWork = parseInt(settings?.workingHours?.start || '9');
-  const endWork = parseInt(settings?.workingHours?.end || '18');
-  const workDays = settings?.workDays || [1, 2, 3, 4, 5];
-
-  while (remainingHours > 0) {
-    endDate.setTime(endDate.getTime() + 1 * 60 * 60 * 1000);
-    
-    const dateStr = endDate.toDateString();
-    const dayOfWeek = endDate.getDay();
-    const hour = endDate.getHours();
-
-    const isWorkDay = workDays.includes(dayOfWeek);
-    const isNotException = !exceptions.includes(dateStr);
-    const isWorkHour = hour >= startWork && hour < endWork;
-
-    if (isWorkDay && isNotException && isWorkHour) {
-      remainingHours--;
+    return {
+      id: t.id,
+      name: t.name,
+      start: startDate,
+      end: endDate,
+      type: 'task',
+      progress: 100,
+      dependencies: t.dependencies ? t.dependencies.map(d => d.targetId) : [],
+      styles: {
+        backgroundColor: taskColor,
+        progressColor: taskColor,
+        backgroundSelectedColor: taskColor,
+        progressSelectedColor: taskColor,
+      },
     }
-  }
-  return endDate;
-};
-
-
-
-const ganttTasks = currentProjectTasks.map(t => {
-  const currentProject = projects.find(p => p.id === currentProjectId);
-  const settings = currentProject?.settings;
-
-  let startDate = t.start ? new Date(t.start) : new Date();
-  
-  const startH = parseInt(settings?.workingHours?.start || '9');
-  const endH = parseInt(settings?.workingHours?.end || '18');
-  const workDays = settings?.workDays || [1, 2, 3, 4, 5];
-  
-  while (
-    !workDays.includes(startDate.getDay()) || 
-    calendarExceptions.includes(startDate.toDateString()) ||
-    startDate.getHours() < startH || startDate.getHours() >= endH
-  ) {
-    startDate.setTime(startDate.getTime() + 1 * 60 * 60 * 1000);
-  }
-
-  const endDate = calculateTaskEnd(startDate, t.duration_hours, calendarExceptions, settings);
-  const taskColor = t.color || '#1976d2';
-
-  return {
-    id: t.id,
-    name: t.name,
-    start: startDate,
-    end: endDate, 
-    type: 'task',
-    progress: 100,
-    dependencies: t.dependencies ? t.dependencies.map(d => d.targetId) : [],
-    styles: { 
-      backgroundColor: taskColor, 
-      progressColor: taskColor,
-      backgroundSelectedColor: taskColor,
-      progressSelectedColor: taskColor, 
-    },
-  };
-});
-
+  })
 
   const selectedTask = tasks.find(t => t.id === selectedTaskId);
+  const debounceTimer = React.useRef(null)
+
   const handleTaskChange = (task) => {
-  const existingTask = tasks.find((t) => t.id === task.id);
-  if (!existingTask) return;
+      const existingTask = tasks.find(t => t.id === task.id)
+      if (!existingTask) return
 
-  updateTask({
-    ...existingTask,
-    start: task.start,
-  });
-};
-
-
+      clearTimeout(debounceTimer.current)
+      debounceTimer.current = setTimeout(() => {
+          moveTaskStart(existingTask.id, task.start.toISOString())
+        }, 100)
+    }
 
   return (
     <div style={{ 
@@ -257,21 +218,35 @@ const ganttTasks = currentProjectTasks.map(t => {
           <div style={{ display: 'flex', gap: '10px' }}>
             <button 
               onClick={undo}
-              disabled={taskHistory.length === 0}
+              disabled={undoStack.length === 0}
               style={{ 
                 ...addButtonStyle, 
-                background: taskHistory.length === 0 ? '#444' : '#607d8b',
-                cursor: taskHistory.length === 0 ? 'not-allowed' : 'pointer',
-                opacity: taskHistory.length === 0 ? 0.6 : 1
+                background: undoStack.length === 0 ? '#444' : '#607d8b',
+                cursor: undoStack.length === 0 ? 'not-allowed' : 'pointer',
+                opacity: undoStack.length === 0 ? 0.6 : 1
               }}
               title="Отменить последнее действие (Ctrl+Z)"
             >
               ↩ Отменить
             </button>
-            
-            <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
-              + Добавить задачу
+            <button
+              onClick={redo}
+              disabled={redoStack.length === 0}
+              style={{
+                ...addButtonStyle,
+                background: redoStack.length === 0 ? '#444' : '#607d8b',
+                cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer',
+                opacity: redoStack.length === 0 ? 0.6 : 1
+              }}
+              title="Восстановить"
+            >
+              ↪ Восстановить
             </button>
+            {currentProjectId && (
+                <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
+                  + Добавить задачу
+                </button>
+            )}
           </div>
         </header>
 

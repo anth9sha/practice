@@ -14,7 +14,8 @@ def map_orm_to_domain(orm_proj: orm_models.Project) -> domain_models.Project:
             late_start=t.late_start,
             late_finish=t.late_finish,
             total_float=t.total_float or 0.0,
-            is_critical=t.is_critical or False
+            is_critical=t.is_critical or False,
+            color = t.color or '#1976d2'
         ) for t in orm_proj.tasks
     ]
 

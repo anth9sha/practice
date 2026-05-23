@@ -1,54 +1,198 @@
+# api.py
 import uuid
+import uvicorn
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import Optional
+from sqlalchemy import select
 from infrastructure.db.database import SessionLocal
-from infrastructure.db.models import Project as OrmProject, Task as OrmTask, Dependency as OrmDependency
 from infrastructure.db.repositories import SqlAlchemyProjectRepository
+from infrastructure.db.models import Project as OrmProject, Task as OrmTask, Dependency as OrmDependency
 from application.services import ProjectSchedulingService
+from datetime import datetime
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# --- Схемы ---
+
+class ProjectCreate(BaseModel):
+    name: str
+    settings: dict = {
+        "workDays": [1, 2, 3, 4, 5],
+        "workingHours": {"start": "09:00", "end": "18:00"}
+    }
+
+class TaskCreate(BaseModel):
+    name: str
+    duration_hours: float
+    color: str = '#1976d2'
+
+class TaskUpdate(BaseModel):
+    name: Optional[str] = None
+    duration_hours: Optional[float] = None
+    color: Optional[str] = None
+    early_start: Optional[str] = None
+
+# --- Проекты ---
+
+@app.get("/projects")
+def get_projects():
+    with SessionLocal() as session:
+        projects = session.scalars(select(OrmProject)).all()
+        return [
+            {"id": str(p.id), "name": p.name, "short": p.name[:2].upper(), "settings": p.settings}
+            for p in projects
+        ]
+
+@app.get("/projects/{project_id}")
+def get_project(project_id: str):
+    with SessionLocal() as session:
+        repo = SqlAlchemyProjectRepository(session)
+        project = repo.get_by_id(uuid.UUID(project_id))
+        deps = session.scalars(
+            select(OrmDependency).where(OrmDependency.project_id == uuid.UUID(project_id))
+        ).all()
+        deps_by_follower = {}
+        for d in deps:
+            fid = str(d.follower_id)
+            if fid not in deps_by_follower:
+                deps_by_follower[fid] = []
+            deps_by_follower[fid].append({"targetId": str(d.predecessor_id), "type": d.type})
+        return {
+            "id": str(project.id),
+            "name": project.name,
+            "settings": project.settings,
+            "tasks": [
+                {
+                    "id": str(t.id),
+                    "name": t.name,
+                    "duration_hours": t.duration_hours,
+                    "early_start": t.early_start.isoformat() if t.early_start else None,
+                    "early_finish": t.early_finish.isoformat() if t.early_finish else None,
+                    "late_start": t.late_start.isoformat() if t.late_start else None,
+                    "late_finish": t.late_finish.isoformat() if t.late_finish else None,
+                    "total_float": t.total_float,
+                    "is_critical": t.is_critical,
+                    "color": t.color or '#1976d2',
+                    "dependencies": deps_by_follower.get(str(t.id), []),
+                }
+                for t in project.tasks
+            ],
+        }
+
+@app.post("/projects")
+def create_project(data: ProjectCreate):
+    with SessionLocal() as session:
+        project = OrmProject(id=uuid.uuid4(), name=data.name, settings=data.settings)
+        session.add(project)
+        session.commit()
+        return {"id": str(project.id), "name": project.name, "short": project.name[:2].upper(), "settings": project.settings}
+
+@app.delete("/projects/{project_id}")
+def delete_project(project_id: str):
+    with SessionLocal() as session:
+        project = session.get(OrmProject, uuid.UUID(project_id))
+        if not project:
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        session.delete(project)
+        session.commit()
+        return {"ok": True}
+
+# --- Задачи ---
+
+@app.post("/projects/{project_id}/tasks")
+def create_task(project_id: str, data: TaskCreate):
+    with SessionLocal() as session:
+        task = OrmTask(id=uuid.uuid4(), project_id=uuid.UUID(project_id), name=data.name, duration_hours=data.duration_hours, color=data.color)
+        session.add(task)
+        session.commit()
+        return {"id": str(task.id), "name": task.name, "duration_hours": float(task.duration_hours)}
+
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: str):
+    with SessionLocal() as session:
+        task = session.get(OrmTask, uuid.UUID(task_id))
+        if not task:
+            raise HTTPException(status_code=404, detail="Задача не найдена")
+        session.delete(task)
+        session.commit()
+        return {"ok": True}
+
+class DependencyCreate(BaseModel):
+    predecessor_id: str
+    follower_id: str
+    type: str = "FS"  # дефолт FS, но фронт может передать SS/FF/SF
+    lag_hours: float = 0.0
+
+@app.post("/projects/{project_id}/dependencies")
+def create_dependency(project_id: str, data: DependencyCreate):
+    with SessionLocal() as session:
+        from infrastructure.db.models import Dependency as OrmDependency
+        dep = OrmDependency(
+            id=uuid.uuid4(),
+            project_id=uuid.UUID(project_id),
+            predecessor_id=uuid.UUID(data.predecessor_id),
+            follower_id=uuid.UUID(data.follower_id),
+            type=data.type,
+            lag_hours=data.lag_hours
+        )
+        session.add(dep)
+        session.commit()
+        return {"ok": True}
+
+@app.patch("/tasks/{task_id}")
+def update_task(task_id: str, data: TaskUpdate):
+    with SessionLocal() as session:
+        task = session.get(OrmTask, uuid.UUID(task_id))
+        if not task:
+            raise HTTPException(status_code=404, detail="Задача не найдена")
+        if data.name is not None:
+            task.name = data.name
+        if data.duration_hours is not None:
+            task.duration_hours = data.duration_hours
+        if data.color is not None:
+            task.color = data.color
+        if data.early_start is not None:
+            task.early_start = datetime.fromisoformat(data.early_start.replace('Z', '+00:00'))  # 👈 было start_date
+        session.commit()
+        return {"ok": True}
+
+@app.delete("/projects/{project_id}/dependencies")
+def delete_dependency(project_id: str, follower_id: str):
+    with SessionLocal() as session:
+        from infrastructure.db.models import Dependency as OrmDependency
+        dep = session.scalars(
+            select(OrmDependency).where(
+                OrmDependency.project_id == uuid.UUID(project_id),
+                OrmDependency.follower_id == uuid.UUID(follower_id)
+            )
+        ).first()
+        if dep:
+            session.delete(dep)
+            session.commit()
+        return {"ok": True}
+
+# --- Расчёт CPM ---
+
+@app.post("/projects/{project_id}/schedule")
+def run_schedule(project_id: str):
+    with SessionLocal() as session:
+        repo = SqlAlchemyProjectRepository(session)
+        service = ProjectSchedulingService(repo, session)
+        ok, msg = service.calculate_and_save_schedule(uuid.UUID(project_id))
+        if not ok:
+            raise HTTPException(status_code=400, detail=msg)
+        return {"ok": True, "message": msg}
+
+# --- Точка входа ---
 
 if __name__ == "__main__":
-    # --- Шаг 1: Наполнение тестовой БД через ORM-инфраструктуру ---
-    with SessionLocal() as init_session:
-        print("--- Создание инфраструктурного состояния проекта ---")
-        project_id = uuid.uuid4()
-        custom_settings = {
-            "workDays": [1, 2, 3, 4, 5],
-            "workingHours": {"start": 9, "end": 18}
-        }
-        
-        db_project = OrmProject(id=project_id, name="Тестовый DDD проект", settings=custom_settings)
-        init_session.add(db_project)
-        
-        t1_id, t2_id, t3_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-        t1 = OrmTask(id=t1_id, project_id=project_id, name="Задача 1", duration_hours=16.0)
-        t2 = OrmTask(id=t2_id, project_id=project_id, name="Задача 2", duration_hours=8.0)
-        t3 = OrmTask(id=t3_id, project_id=project_id, name="Задача 3", duration_hours=9.0)
-        init_session.add_all([t1, t2, t3])
-        
-        dep1 = OrmDependency(project_id=project_id, predecessor_id=t1_id, follower_id=t2_id, type='FF', lag_hours=0)
-        dep2 = OrmDependency(project_id=project_id, predecessor_id=t2_id, follower_id=t3_id, type='FF', lag_hours=0)
-        init_session.add_all([dep1, dep2])
-        
-        init_session.commit()
-        print(f"Проект успешно инициализирован в базе. ID: {project_id}\n")
-
-    # --- Шаг 2: Выполнение чистого DDD Use Case ---
-    with SessionLocal() as session:
-        print("--- Оркестрация через Прикладной Сервис ---")
-        repository = SqlAlchemyProjectRepository(session)
-        scheduling_service = ProjectSchedulingService(repository, session)
-        
-        success, message = scheduling_service.calculate_and_save_schedule(project_id)
-        print(f"Результат выполнения сценария: {success} | Сообщение: {message}\n")
-
-    # --- Шаг 3: Чтение через Доменный Агрегат для проверки ---
-    with SessionLocal() as read_session:
-        print("--- Контрольный вывод агрегированных данных ---")
-        repository = SqlAlchemyProjectRepository(read_session)
-        project_domain = repository.get_by_id(project_id)
-        
-        print(f"Проект: {project_domain.name}")
-        print("=" * 70)
-        for task in project_domain.tasks:
-            print(f"Задача: '{task.name}'")
-            print(f"  Ранний Старт: {task.early_start} | Ранний Финиш: {task.early_finish}")
-            print(f"  Резерв времени: {task.total_float} ч. | Критическая: {task.is_critical}")
-            print("-" * 70)
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

@@ -141,7 +141,7 @@ def calculate_project_schedule(project: Project) -> None:
         incoming = [d for d in dependencies if d.follower_id == task.id]
 
         if not incoming:
-            task.early_start = proj_start
+            task.early_start = task.early_start or proj_start
         else:
             options = []
             for d in incoming:
