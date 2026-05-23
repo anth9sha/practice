@@ -33,19 +33,36 @@ const TaskDetailsTable = ({ task, onClose, onEdit, onDelete }) => (
       </div>
     </div>
 
-    <div style={{ marginTop: '30px', display: 'flex', gap: '15px' }}>
+    {/* НОВАЯ КНОПКА РЕДАКТИРОВАНИЯ */}
+    <div style={{ marginTop: '30px' }}>
       <button 
-        onClick={() => onEdit(task)} 
-        style={{ padding: '12px 24px', background: '#1976d2', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}
+        onClick={() => onEdit(task)} // Вызываем переданную функцию
+        style={{ 
+          padding: '12px 24px', 
+          background: '#1976d2', 
+          color: '#fff', 
+          border: 'none', 
+          borderRadius: '4px', 
+          cursor: 'pointer', 
+          fontWeight: 'bold',
+          fontSize: '14px' 
+        }}
       >
        Редактировать задачу
       </button>
-      
-      <button 
-        onClick={() => onDelete(task.id)} 
-        style={{ padding: '12px 24px', background: '#f44336', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px' }}
-      >
-       Удалить задачу
+      <button
+        onClick={()=> onDelete(task.id)}
+        style={{ 
+          padding: '12px 24px', 
+          background: '#f44336', 
+          color: '#fff', 
+          border: 'none', 
+          borderRadius: '4px', 
+          cursor: 'pointer', 
+          fontWeight: 'bold',
+          fontSize: '14px' 
+        }}
+        > Удалить задачу 
       </button>
     </div>
   </div>
@@ -55,14 +72,15 @@ const TaskDetailsTable = ({ task, onClose, onEdit, onDelete }) => (
 const detailBoxStyle = { background: '#1a1a1a', padding: '15px', borderRadius: '6px', border: '1px solid #333' };
 
 function App() {
-  const { 
-    projects, addProject, currentProjectId, setCurrentProject,
-    tasks, addTask, updateTask, deleteTask,
-    viewMode, setViewMode, 
-    selectedTaskId, setSelectedTask, calendarExceptions, 
-    toggleException,
-    taskHistory, undo
-  } = useGanttStore();
+    const {
+        projects, addProject, currentProjectId, setCurrentProject,
+        tasks, addTask, updateTask, deleteTask,
+        viewMode, setViewMode,
+        selectedTaskId, setSelectedTask, calendarExceptions,
+        toggleException,
+        undoStack, redoStack, undo, redo,
+        fetchProjects, moveTaskStart
+      } = useGanttStore();
 
     React.useEffect(() => {
       fetchProjects();
@@ -110,54 +128,12 @@ React.useEffect(() => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo]);
 
-const calculateTaskEnd = (startDate, durationHours, exceptions, settings) => {
-  let endDate = new Date(startDate);
-  let remainingHours = durationHours;
-
-  const startWork = parseInt(settings?.workingHours?.start || '9');
-  const endWork = parseInt(settings?.workingHours?.end || '18');
-  const workDays = settings?.workDays || [1, 2, 3, 4, 5];
-
-  while (remainingHours > 0) {
-    endDate.setTime(endDate.getTime() + 1 * 60 * 60 * 1000);
-    
-    const dateStr = endDate.toDateString();
-    const dayOfWeek = endDate.getDay();
-    const hour = endDate.getHours();
-
-    const isWorkDay = workDays.includes(dayOfWeek);
-    const isNotException = !exceptions.includes(dateStr);
-    const isWorkHour = hour >= startWork && hour < endWork;
-
-    if (isWorkDay && isNotException && isWorkHour) {
-      remainingHours--;
-    }
-  }
-  return endDate;
-};
-
-
-
-const ganttTasks = currentProjectTasks.map(t => {
-  const currentProject = projects.find(p => p.id === currentProjectId);
-  const settings = currentProject?.settings;
-
-  let startDate = t.start ? new Date(t.start) : new Date();
-  
-  const startH = parseInt(settings?.workingHours?.start || '9');
-  const endH = parseInt(settings?.workingHours?.end || '18');
-  const workDays = settings?.workDays || [1, 2, 3, 4, 5];
-
-  while (
-    !workDays.includes(startDate.getDay()) || 
-    calendarExceptions.includes(startDate.toDateString()) ||
-    startDate.getHours() < startH || startDate.getHours() >= endH
-  ) {
-    startDate.setTime(startDate.getTime() + 1 * 60 * 60 * 1000);
-  }
-
-  const endDate = calculateTaskEnd(startDate, t.duration_hours, calendarExceptions, settings);
-  const taskColor = t.color || '#1976d2';
+const ganttTasks = currentProjectTasks
+  .filter(t => t.early_start && t.early_finish) // только рассчитанные
+  .map(t => {
+    const startDate = new Date(t.early_start)
+    const endDate = new Date(t.early_finish)
+    const taskColor = t.is_critical ? '#f44336' : (t.color || '#1976d2')
 
     return {
       id: t.id,
@@ -190,9 +166,21 @@ const ganttTasks = currentProjectTasks.map(t => {
     }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', width: '100vw', backgroundColor: '#1a1a1a', color: '#fff', overflow: 'hidden', position: 'absolute', top: 0, left: 0, margin: 0, padding: 0}}>
+    <div style={{ 
+      display: 'flex', 
+      height: '100vh', 
+      width: '100vw', 
+      backgroundColor: '#1a1a1a', 
+      color: '#fff', 
+      overflow: 'hidden',
+      position: 'absolute', 
+      top: 0,
+      left: 0,
+      margin: 0,
+      padding: 0
+    }}>
       
-    {/* левая панель проекта */}
+      {/* левая панель проекта */}
     <aside style={{ 
       width: '70px', 
       minWidth: '70px', 
@@ -229,6 +217,7 @@ const ganttTasks = currentProjectTasks.map(t => {
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         
+        {/* шапка */}
         <header style={{ padding: '15px 25px', borderBottom: '1px solid #333', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#252525' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
             <h1 style={{ margin: 0, fontSize: '18px' }}>
@@ -240,27 +229,40 @@ const ganttTasks = currentProjectTasks.map(t => {
               <option value={ViewMode.Week}>Неделя</option>
             </select>
           </div>
-          {currentProjectId && (
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button 
-                onClick={undo}
-                disabled={taskHistory.length === 0}
-                style={{ 
-                  ...addButtonStyle, 
-                  background: taskHistory.length === 0 ? '#444' : '#607d8b',
-                  cursor: taskHistory.length === 0 ? 'not-allowed' : 'pointer',
-                  opacity: taskHistory.length === 0 ? 0.6 : 1
-                }}
-                title="Отменить последнее действие (Ctrl+Z)"
-              >
-                ↩ Отменить
-              </button>
-              
-              <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
-                + Добавить задачу
-              </button>
-            </div>
-          )}
+          {currentProjectId &&(
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button 
+              onClick={undo}
+              disabled={undoStack.length === 0}
+              style={{ 
+                ...addButtonStyle, 
+                background: undoStack.length === 0 ? '#444' : '#607d8b',
+                cursor: undoStack.length === 0 ? 'not-allowed' : 'pointer',
+                opacity: undoStack.length === 0 ? 0.6 : 1
+              }}
+              title="Отменить последнее действие (Ctrl+Z)"
+            >
+              ↩ Отменить
+            </button>
+            <button
+              onClick={redo}
+              disabled={redoStack.length === 0}
+              style={{
+                ...addButtonStyle,
+                background: redoStack.length === 0 ? '#444' : '#607d8b',
+                cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer',
+                opacity: redoStack.length === 0 ? 0.6 : 1
+              }}
+              title="Восстановить"
+            >
+              ↪ Восстановить
+            </button>
+            {currentProjectId && (
+                <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
+                  + Добавить задачу
+                </button>
+            )}
+          </div>)}
         </header>
 
         {/* контент */}
@@ -296,6 +298,7 @@ const ganttTasks = currentProjectTasks.map(t => {
 
           <main style={{ flex: 1, backgroundColor: '#fff', position: 'relative', overflow: 'hidden' }}>
             {!currentProjectId ? (
+              // ЭКРАН ЕСЛИ НЕТ ПРОЕКТА
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', backgroundColor: '#1a1a1a' }}>
                 <h2 style={{ color: '#fff', marginBottom: '10px' }}>Нет активных проектов</h2>
                 <p style={{ color: '#888', marginBottom: '20px' }}>Создайте свой первый проект, чтобы начать планирование.</p>
@@ -304,12 +307,13 @@ const ganttTasks = currentProjectTasks.map(t => {
                 </button>
               </div>
             ) : selectedTaskId ? (
+              // ПРОКИДЫВАЕМ УДАЛЕНИЕ СЮДА
               <TaskDetailsTable 
                 task={selectedTask} 
                 onClose={() => setSelectedTask(null)} 
                 onEdit={handleEditClick} 
-                onDelete={deleteTask} 
-          />
+                onDelete={deleteTask}
+              />
   ) : (
     ganttTasks.length > 0 ? (
       <Gantt 
@@ -340,10 +344,25 @@ const ganttTasks = currentProjectTasks.map(t => {
   )}
 </main>
 
-<aside 
-    style={{ 
-    width: '280px', minWidth: '280px', background: '#252525', borderLeft: '1px solid #333', padding: '15px', display: 'flex', flexDirection: 'column', gap: '15px', flexShrink: 0 }}>
-  <h4 style={{ color: '#888', marginBottom: '15px', fontSize: '12px', textTransform: 'uppercase',letterSpacing: '1px',fontWeight: '600',fontFamily: 'sans-serif'
+<aside style={{ 
+    width: '280px', 
+    minWidth: '280px', 
+    background: '#252525', 
+    borderLeft: '1px solid #333', 
+    padding: '15px', 
+    display: 'flex', 
+    flexDirection: 'column', 
+    gap: '15px',
+    flexShrink: 0 
+}}>
+  <h4 style={{ 
+      color: '#888', 
+      marginBottom: '15px', 
+      fontSize: '12px', 
+      textTransform: 'uppercase',
+      letterSpacing: '1px',
+      fontWeight: '600',
+      fontFamily: 'sans-serif'
     }}>
       Рабочий календарь
     </h4>
@@ -361,12 +380,12 @@ const ganttTasks = currentProjectTasks.map(t => {
 />
 
   </div>
-  
+    {currentProjectId &&(
     <div style={{ background: '#1a1a1a', padding: '12px', borderRadius: '8px', border: '1px solid #333' }}>
      <h4 style={{ color: '#888', fontSize: '10px', textTransform: 'uppercase', marginTop: 0 }}>
       Рабочие часы проекта
      </h4>
-     {currentProjectId && (
+     
      <div style={{ color: '#4CAF50', fontWeight: 'bold', fontSize: '13px' }}>
         {(() => {
           const currentProject = projects.find(p => p.id === currentProjectId);
@@ -375,7 +394,7 @@ const ganttTasks = currentProjectTasks.map(t => {
           return `${start} — ${end}`;
         })()}
      </div>
-     )}
+     
 
 
      <div style={{ fontSize: '10px', color: '#666', marginTop: '5px' }}>
@@ -387,7 +406,7 @@ const ganttTasks = currentProjectTasks.map(t => {
         })()}
      </div>
   </div>
-
+    )}
 </aside>
 
         </div>
