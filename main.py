@@ -183,11 +183,13 @@ def delete_dependency(project_id: str, follower_id: str):
 # --- Расчёт CPM ---
 
 @app.post("/projects/{project_id}/schedule")
-def run_schedule(project_id: str):
+def run_schedule(project_id: str, optimize: bool = False):  # 👈 Добавили чтение ?optimize=true
     with SessionLocal() as session:
         repo = SqlAlchemyProjectRepository(session)
         service = ProjectSchedulingService(repo, session)
-        ok, msg = service.calculate_and_save_schedule(uuid.UUID(project_id))
+        
+        # Передаем параметр оптимизации в сервис приложения
+        ok, msg = service.calculate_and_save_schedule(uuid.UUID(project_id), optimize=optimize)
         if not ok:
             raise HTTPException(status_code=400, detail=msg)
         return {"ok": True, "message": msg}

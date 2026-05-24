@@ -79,15 +79,17 @@ function App() {
         selectedTaskId, setSelectedTask, calendarExceptions,
         toggleException,
         undoStack, redoStack, undo, redo,
-        fetchProjects, moveTaskStart
+        fetchProjects, moveTaskStart,
+        optimizeProjectSchedule
       } = useGanttStore();
-
+        
     React.useEffect(() => {
       fetchProjects();
     }, []);
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingTask, setEditingTask] = React.useState(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = React.useState(false);
+  const [showCriticalOnly, setShowCriticalOnly] = React.useState(false);
 
   const currentProjectTasks = tasks.filter(t => t.project_id === currentProjectId);
   const handleSaveTask = (taskData) => {
@@ -233,40 +235,56 @@ const ganttTasks = currentProjectTasks
               <option value={ViewMode.Week}>Неделя</option>
             </select>
           </div>
-          {currentProjectId &&(
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button 
-              onClick={undo}
-              disabled={undoStack.length === 0}
-              style={{ 
-                ...addButtonStyle, 
-                background: undoStack.length === 0 ? '#444' : '#607d8b',
-                cursor: undoStack.length === 0 ? 'not-allowed' : 'pointer',
-                opacity: undoStack.length === 0 ? 0.6 : 1
-              }}
-              title="Отменить последнее действие (Ctrl+Z)"
-            >
-              ↩ Отменить
-            </button>
-            <button
-              onClick={redo}
-              disabled={redoStack.length === 0}
-              style={{
-                ...addButtonStyle,
-                background: redoStack.length === 0 ? '#444' : '#607d8b',
-                cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer',
-                opacity: redoStack.length === 0 ? 0.6 : 1
-              }}
-              title="Восстановить"
-            >
-              ↪ Восстановить
-            </button>
-            {currentProjectId && (
-                <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
-                  + Добавить задачу
-                </button>
-            )}
-          </div>)}
+          
+          {currentProjectId && (
+            <div style={{ display: 'flex', gap: '10px' }}>
+              
+              {/* КНОПКА ОПТИМИЗАЦИИ СРОКОВ */}
+              <button
+                onClick={() => optimizeProjectSchedule(currentProjectId)}
+                style={{
+                  ...addButtonStyle,
+                  background: '#1976d2',
+                }}
+                title="Сбросить ручные сдвиги и сжать расписание до минимума"
+              >
+                ⚡ Оптимизировать сроки
+              </button>
+
+              <button 
+                onClick={undo}
+                disabled={undoStack.length === 0}
+                style={{ 
+                  ...addButtonStyle, 
+                  background: undoStack.length === 0 ? '#444' : '#607d8b',
+                  cursor: undoStack.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: undoStack.length === 0 ? 0.6 : 1
+                }}
+                title="Отменить последнее действие (Ctrl+Z)"
+              >
+                ↩ Отменить
+              </button>
+
+              <button
+                onClick={redo}
+                disabled={redoStack.length === 0}
+                style={{
+                  ...addButtonStyle,
+                  background: redoStack.length === 0 ? '#444' : '#607d8b',
+                  cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer',
+                  opacity: redoStack.length === 0 ? 0.6 : 1
+                }}
+                title="Восстановить"
+              >
+                ↪ Восстановить
+              </button>
+
+              <button onClick={() => setIsModalOpen(true)} style={addButtonStyle}>
+                + Добавить задачу
+              </button>
+
+            </div>
+          )}
         </header>
 
         {/* контент */}

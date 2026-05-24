@@ -8,11 +8,11 @@ class ProjectSchedulingService:
         self.repository = repository
         self.session = session
 
-    def calculate_and_save_schedule(self, project_id: uuid.UUID) -> tuple[bool, str]:
+    def calculate_and_save_schedule(self, project_id: uuid.UUID, optimize: bool = False) -> tuple[bool, str]:
         """Сценарий использования: Получение Агрегата, вычисление расписания и коммит."""
         try:
             project = self.repository.get_by_id(project_id)
-            calculate_project_schedule(project)
+            calculate_project_schedule(project, optimize=optimize)
             self.repository.save(project)
             self.session.commit()
             return True, "Расчет выполнен успешно"

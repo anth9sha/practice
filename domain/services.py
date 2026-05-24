@@ -123,8 +123,8 @@ def topological_sort(tasks: List[Task], dependencies: List[Dependency]) -> List[
     return [task_map[t_id] for t_id in sorted_ids]
 
 
-def calculate_project_schedule(project: Project) -> None:
-    """Расчет CPM расписания проекта. Изменяет внутренние доменные сущности."""
+def calculate_project_schedule(project: Project, optimize: bool = False) -> None:
+    """Расчет CPM расписания проекта. Если optimize=True, сжимает проект до минимума."""
     tasks = project.tasks
     dependencies = project.dependencies
     proj_start = project.start_date
@@ -141,7 +141,17 @@ def calculate_project_schedule(project: Project) -> None:
         incoming = [d for d in dependencies if d.follower_id == task.id]
 
         if not incoming:
-            task.early_start = task.early_start or proj_start
+            # Если включен режим оптимизации, мы принудительно сбрасываем ручной сдвиг к старту проекта
+            if optimize:
+                task.early_start = proj_start
+            # Если не оптимизируем — сохраняем ручной перенос, если он корректен
+            elif task.early_start and task.early_start >= proj_start:
+                work_start = parse_hour(settings['workingHours']['start'])
+                if task.early_start.weekday() >= 5 or task.early_start.date() in holidays_set:
+                    next_day = task.early_start.replace(hour=work_start, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                    task.early_start = next_day
+            else:
+                task.early_start = proj_start
         else:
             options = []
             for d in incoming:
@@ -161,7 +171,16 @@ def calculate_project_schedule(project: Project) -> None:
                 elif d.type == 'SF':
                     options.append(pred.early_start + lag_delta - duration_delta)
 
-            task.early_start = max(options) if options else proj_start
+            calculated_start = max(options) if options else proj_start
+            
+            # При оптимизации жестко привязываем к технологическому упору связей.
+            # Без оптимизации — позволяем ручному сдвигу уводить задачу правее расчетного времени.
+            if optimize:
+                task.early_start = calculated_start
+            elif task.early_start and task.early_start > calculated_start:
+                task.early_start = task.early_start
+            else:
+                task.early_start = calculated_start
 
         task.early_finish = get_finish_date(task.early_start, task.duration_hours, holidays_set, settings)
 
@@ -193,6 +212,9 @@ def calculate_project_schedule(project: Project) -> None:
                     options.append(foll.late_finish - lag_delta + duration_delta)
 
             task.late_finish = min(options) if options else project_finish
+
+        if task.late_finish < task.early_finish:
+            task.late_finish = task.early_finish
 
         task.late_start = get_start_date(task.late_finish, task.duration_hours, holidays_set, settings)
         

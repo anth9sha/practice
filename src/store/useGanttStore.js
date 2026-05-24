@@ -19,7 +19,7 @@ export const useGanttStore = create((set, get) => ({
     tasks: state.tasks.filter(t => t.id !== id),
     selectedTaskId: null 
   })),
-  
+
   // --- Проекты ---
 
   fetchProjects: async () => {
@@ -163,6 +163,21 @@ export const useGanttStore = create((set, get) => ({
   runSchedule: async (projectId) => {
     await fetch(`${API}/projects/${projectId}/schedule`, { method: 'POST' })
     await get().fetchProject(projectId)
+  },
+
+  optimizeProjectSchedule: async (projectId) => {
+    try {
+      const res = await fetch(`${API}/projects/${projectId}/schedule?optimize=true`, { method: 'POST' })
+      if (!res.ok) throw new Error("Ошибка сервера при оптимизации")
+      
+      // Заново запрашиваем обновленный проект с новыми датами
+      await get().fetchProject(projectId)
+      
+      // Сбрасываем стек Undo/Redo, так как структура времени полностью переписана
+      set({ undoStack: [], redoStack: [] })
+    } catch (error) {
+      console.error("Не удалось оптимизировать расписание:", error);
+    }
   },
 
   moveTaskStart: async (taskId, newStart) => {
