@@ -130,6 +130,10 @@ React.useEffect(() => {
 
 const ganttTasks = currentProjectTasks
   .filter(t => t.early_start && t.early_finish) // только рассчитанные
+  .sort((a, b) => {
+    // Сортируем: превращаем даты в миллисекунды и сравниваем
+    return new Date(a.early_start) - new Date(b.early_start);
+  })
   .map(t => {
     const startDate = new Date(t.early_start)
     const endDate = new Date(t.early_finish)
@@ -312,7 +316,10 @@ const ganttTasks = currentProjectTasks
                 task={selectedTask} 
                 onClose={() => setSelectedTask(null)} 
                 onEdit={handleEditClick} 
-                onDelete={deleteTask}
+                onDelete={(id) => {
+                  setSelectedTask(null); // Сначала «закрываем» детальный вид
+                  deleteTask(id);        // Затем удаляем задачу из хранилища
+  }}
               />
   ) : (
     ganttTasks.length > 0 ? (

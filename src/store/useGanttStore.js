@@ -14,6 +14,12 @@ export const useGanttStore = create((set, get) => ({
   undoStack: [],
   redoStack: [],
 
+   deleteTask: (id) => set((state) => ({
+    taskHistory: [...state.taskHistory, state.tasks], 
+    tasks: state.tasks.filter(t => t.id !== id),
+    selectedTaskId: null 
+  })),
+  
   // --- Проекты ---
 
   fetchProjects: async () => {
