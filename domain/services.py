@@ -4,8 +4,7 @@ from typing import List
 from domain.models import Project, Task, Dependency
 
 def parse_hour(time_value) -> int:
-    """Преобразует '09:00' или число в целое число часов."""
-    if isinstance(time_value, str) and ":" in time_value:
+    if isinstance(time_value, str) and ":" in time_value: # в целое число
         return int(time_value.split(":")[0])
     return int(time_value)
 
@@ -124,7 +123,6 @@ def topological_sort(tasks: List[Task], dependencies: List[Dependency]) -> List[
 
 
 def calculate_project_schedule(project: Project, optimize: bool = False) -> None:
-    """Расчет CPM расписания проекта. Если optimize=True, сжимает проект до минимума."""
     tasks = project.tasks
     dependencies = project.dependencies
     proj_start = project.start_date
@@ -136,15 +134,12 @@ def calculate_project_schedule(project: Project, optimize: bool = False) -> None
 
     sorted_tasks = topological_sort(tasks, dependencies)
 
-    # ПРЯМОЙ ПРОХОД (Ранние сроки)
     for task in sorted_tasks:
         incoming = [d for d in dependencies if d.follower_id == task.id]
 
         if not incoming:
-            # Если включен режим оптимизации, мы принудительно сбрасываем ручной сдвиг к старту проекта
             if optimize:
                 task.early_start = proj_start
-            # Если не оптимизируем — сохраняем ручной перенос, если он корректен
             elif task.early_start and task.early_start >= proj_start:
                 work_start = parse_hour(settings['workingHours']['start'])
                 if task.early_start.weekday() >= 5 or task.early_start.date() in holidays_set:
@@ -172,9 +167,7 @@ def calculate_project_schedule(project: Project, optimize: bool = False) -> None
                     options.append(pred.early_start + lag_delta - duration_delta)
 
             calculated_start = max(options) if options else proj_start
-            
-            # При оптимизации жестко привязываем к технологическому упору связей.
-            # Без оптимизации — позволяем ручному сдвигу уводить задачу правее расчетного времени.
+
             if optimize:
                 task.early_start = calculated_start
             elif task.early_start and task.early_start > calculated_start:
@@ -186,7 +179,6 @@ def calculate_project_schedule(project: Project, optimize: bool = False) -> None
 
     project_finish = max((t.early_finish for t in sorted_tasks), default=proj_start)
 
-    # ОБРАТНЫЙ ПРОХОД (Поздние сроки и резервы)
     for task in reversed(sorted_tasks):
         outgoing = [d for d in dependencies if d.predecessor_id == task.id]
 

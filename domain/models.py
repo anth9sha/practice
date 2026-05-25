@@ -3,7 +3,6 @@ from datetime import datetime, date
 from typing import List, Optional, Dict, Any
 
 class CalendarException:
-    """Сущность исключения из календаря (праздник или перенесенный рабочий день)."""
     def __init__(
         self, 
         id: uuid.UUID, 
@@ -16,7 +15,6 @@ class CalendarException:
 
 
 class Dependency:
-    """Сущность связи между задачами (зависимость в сетевом графике)."""
     def __init__(
         self, 
         id: uuid.UUID, 
@@ -33,7 +31,6 @@ class Dependency:
 
 
 class Task:
-    """Сущность задачи, содержащая как исходные данные, так и расчетные параметры CPM."""
     def __init__(
         self, 
         id: uuid.UUID, 
@@ -52,8 +49,7 @@ class Task:
         self.name = name
         self.duration_hours = duration_hours
         self.parent_id = parent_id
-        
-        # Расчетные параметры метода критического пути (CPM)
+
         self.early_start = early_start
         self.early_finish = early_finish
         self.late_start = late_start
@@ -64,9 +60,6 @@ class Task:
 
 
 class Project:
-    """Корень Агрегата (Aggregate Root). 
-    Управляет жизненным циклом проекта и его внутренними элементами.
-    """
     def __init__(
         self, 
         id: uuid.UUID, 
@@ -80,8 +73,7 @@ class Project:
         self.id = id
         self.name = name
         self.start_date = start_date or datetime.now()
-        
-        # Дефолтные настройки календаря
+
         self.settings = settings or {
             "workDays": [1, 2, 3, 4, 5], 
             "workingHours": {"start": "09:00", "end": "18:00"}
@@ -92,11 +84,9 @@ class Project:
         self.calendar_exceptions = calendar_exceptions or []
 
     def get_holidays_set(self) -> set[date]:
-        """Удобный доменный метод для получения множества нерабочих дней."""
         holidays = set()
         for ex in self.calendar_exceptions:
             if not ex.is_working:
-                # Безопасно приводим к типу date для корректного сравнения внутри алгоритмов
                 if isinstance(ex.exception_date, datetime):
                     holidays.add(ex.exception_date.date())
                 else:

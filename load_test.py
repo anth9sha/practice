@@ -13,9 +13,7 @@ def generate_massive_project(num_tasks: int) -> Project:
         tasks.append(Task(id=uuid.uuid4(), name=f"Task {i}", duration_hours=random.randint(4, 40)))
     
     dependencies = []
-    # Секрет генерации графа без циклов: задача может зависеть только от задач с МЕНЬШИМ индексом
     for i in range(1, num_tasks):
-        # Каждая задача зависит от 1 до 3 предыдущих
         num_deps = random.randint(1, min(3, i))
         predecessors = random.sample(tasks[:i], num_deps)
         
@@ -24,7 +22,7 @@ def generate_massive_project(num_tasks: int) -> Project:
                 id=uuid.uuid4(), 
                 predecessor_id=pred.id, 
                 follower_id=tasks[i].id,
-                type=random.choice(['FS', 'SS', 'FF', 'SF']) # Тестируем разные типы связей
+                type=random.choice(['FS', 'SS', 'FF', 'SF'])
             ))
             
     project.tasks = tasks
@@ -46,4 +44,3 @@ def run_load_test():
 
 if __name__ == "__main__":
     run_load_test()
-    # Можешь попробовать вызвать run_load_test() с 5000 или 10000 задач

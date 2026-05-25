@@ -1,4 +1,3 @@
-# api.py
 import uuid
 import uvicorn
 from fastapi import FastAPI, HTTPException
@@ -21,8 +20,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-
 class ProjectCreate(BaseModel):
     name: str
     settings: dict = {
@@ -43,8 +40,6 @@ class TaskUpdate(BaseModel):
     duration_hours: Optional[float] = None
     color: Optional[str] = None
     early_start: Optional[str] = None
-
-
 
 @app.get("/projects")
 def get_projects():
@@ -135,8 +130,6 @@ def update_project_settings(project_id: str, data: ProjectUpdate):
         
         return {"ok": True}
 
-
-
 @app.post("/projects/{project_id}/tasks")
 def create_task(project_id: str, data: TaskCreate):
     with SessionLocal() as session:
@@ -219,23 +212,17 @@ def get_recommendations(project_id: str):
             return items
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
-        
-        
-
 
 @app.post("/projects/{project_id}/schedule")
 def run_schedule(project_id: str, optimize: bool = False):  
     with SessionLocal() as session:
         repo = SqlAlchemyProjectRepository(session)
         service = ProjectSchedulingService(repo, session)
-        
-        
+
         ok, msg = service.calculate_and_save_schedule(uuid.UUID(project_id), optimize=optimize)
         if not ok:
             raise HTTPException(status_code=400, detail=msg)
         return {"ok": True, "message": msg}
-
-
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

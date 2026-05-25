@@ -10,7 +10,6 @@ class ProjectSchedulingService:
         self.session = session
 
     def calculate_and_save_schedule(self, project_id: uuid.UUID, optimize: bool = False) -> tuple[bool, str]:
-        """Сценарий использования: Получение Агрегата, вычисление расписания и коммит."""
         try:
             project = self.repository.get_by_id(project_id)
             calculate_project_schedule(project, optimize=optimize)
@@ -25,7 +24,6 @@ class ProjectSchedulingService:
             return False, f"Системная ошибка: {str(e)}"
         
     def get_project_recommendations(self, project_id: uuid.UUID) -> list[dict]:
-        """Анализирует граф проекта и возвращает список рекомендаций."""
         project = self.repository.get_by_id(project_id)
         if not project:
             return []
@@ -55,22 +53,19 @@ class ProjectSchedulingService:
 
         for task in tasks:
             total_connections = incoming_counts.get(task.id, 0) + outgoing_counts.get(task.id, 0)
-            
-            # 1. Узкое место
+
             if task.is_critical and total_connections >= 3:
                 recommendations.append({
                     "type": "danger",
                     "task_name": task.name,
                     "text": f"«Задача '{task.name}' является узким местом» — она критическая и связывает {total_connections} задач."
                 })
-            # 2. Сдвинет весь проект
             elif task.is_critical:
                 recommendations.append({
                     "type": "warning",
                     "task_name": task.name,
                     "text": f"«Увеличение длительности задачи '{task.name}' сдвинет весь проект» — задача находится на критическом пути."
                 })
-            # 3. Можно задержать
             elif not task.is_critical and task.total_float and task.total_float > 0:
                 float_days = round(task.total_float / hours_per_workday, 1)
                 recommendations.append({

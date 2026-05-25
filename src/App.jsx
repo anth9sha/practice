@@ -45,10 +45,10 @@ const TaskDetailsTable = ({ task, onClose, onEdit, onDelete }) => (
       </div>
     </div>
 
-    {/* НОВАЯ КНОПКА РЕДАКТИРОВАНИЯ */}
+
     <div style={{ marginTop: '30px' }}>
       <button 
-        onClick={() => onEdit(task)} // Вызываем переданную функцию
+        onClick={() => onEdit(task)}
         style={{ 
           padding: '12px 24px', 
           background: '#1976d2', 
@@ -129,7 +129,7 @@ function App() {
       const response = await fetch(`${API_URL}/projects`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(projectData) // Отправляем projectData напрямую
+        body: JSON.stringify(projectData)
       });
       
       if (response.ok) {
@@ -144,8 +144,7 @@ function App() {
 
  const handleDeleteProject = async (projectId) => {
     if (!projectId) return;
-    
-    // Используем API_URL
+
     if (window.confirm("Вы уверены, что хотите удалить проект?")) {
       try {
         const response = await fetch(`${API_URL}/projects/${projectId}`, { method: 'DELETE' });
@@ -166,7 +165,6 @@ const handleUpdateProject = async (projectId, projectData) => {
     console.log("DEBUG: Отправляю на сервер:", JSON.stringify(projectData));
 
     try {
-      // ВАЖНО: Добавлено /settings в конец URL
       const response = await fetch(`${API_URL}/projects/${projectId}/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -205,8 +203,7 @@ React.useEffect(() => {
 const ganttTasks = currentProjectTasks
   .filter(t => t.early_start && t.early_finish) // только рассчитанные
   .sort((a, b) => {
-    // Сортируем: превращаем даты в миллисекунды и сравниваем
-    return new Date(a.early_start) - new Date(b.early_start);
+    return new Date(a.early_start) - new Date(b.early_start); // сортируем
   })
   .map(t => {
     const startDate = new Date(t.early_start)
@@ -257,8 +254,7 @@ const ganttTasks = currentProjectTasks
       margin: 0,
       padding: 0
     }}>
-      
-      {/* левая панель проекта */}
+
     <aside style={{ 
       width: '70px', 
       minWidth: '70px', 
@@ -294,15 +290,13 @@ const ganttTasks = currentProjectTasks
       </aside>
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        
-        {/* шапка */}
+
         <header style={{ padding: '15px 25px', borderBottom: '1px solid #333', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#252525' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
             <h1 style={{ margin: 0, fontSize: '18px' }}>
               {projects.find(p => p.id === currentProjectId)?.name || 'Gantt Editor'}
             </h1>
 
-              {/* КНОПКИ УПРАВЛЕНИЯ ПРОЕКТОМ */}
               {currentProjectId && (
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button 
@@ -374,7 +368,6 @@ const ganttTasks = currentProjectTasks
           )}
         </header>
 
-        {/* контент */}
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           <aside style={{ width: '300px', borderRight: '1px solid #333', padding: '15px', overflowY: 'auto', backgroundColor: '#252525' }}>
             <h4 style={{ 

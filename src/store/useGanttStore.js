@@ -21,8 +21,6 @@ export const useGanttStore = create((set, get) => ({
     selectedTaskId: null 
   })),
 
-  // --- Проекты ---
-
   fetchProjects: async () => {
     const res = await fetch(`${API}/projects`)
     const data = await res.json()
@@ -74,8 +72,6 @@ export const useGanttStore = create((set, get) => ({
     set({ currentProjectId: id, selectedTaskId: null })
     get().fetchProject(id)
   },
-
-  // --- Задачи ---
 
   fetchProject: async (projectId) => {
     try {
@@ -192,12 +188,10 @@ export const useGanttStore = create((set, get) => ({
     try {
       const res = await fetch(`${API}/projects/${projectId}/schedule?optimize=true`, { method: 'POST' })
       if (!res.ok) throw new Error("Ошибка сервера при оптимизации")
-      
-      // Заново запрашиваем обновленный проект с новыми датами
+
       await get().fetchProject(projectId)
       await get().fetchRecommendations(projectId);
-      
-      // Сбрасываем стек Undo/Redo, так как структура времени полностью переписана
+
       set({ undoStack: [], redoStack: [] })
     } catch (error) {
       console.error("Не удалось оптимизировать расписание:", error);
@@ -229,7 +223,6 @@ export const useGanttStore = create((set, get) => ({
 
     const chainIds = [...getFollowers(taskId)]
 
-    // сохраняем старые старты для undo
     const previousStarts = chainIds.map(id => {
       const t = tasks.find(t => t.id === id)
       return { id, early_start: t?.early_start }
@@ -263,7 +256,6 @@ export const useGanttStore = create((set, get) => ({
       }
     })
   },
-  // --- Остальное ---
 
   toggleException: (date) => set((state) => {
     const dateStr = date.toDateString()
@@ -279,7 +271,7 @@ export const useGanttStore = create((set, get) => ({
     await command.execute()
     set(state => ({
       undoStack: [...state.undoStack, command],
-      redoStack: [] // сбрасываем redo при новом действии
+      redoStack: []
     }))
   },
 

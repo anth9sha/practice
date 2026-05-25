@@ -2,7 +2,6 @@ from domain import models as domain_models
 from infrastructure.db import models as orm_models
 
 def map_orm_to_domain(orm_proj: orm_models.Project) -> domain_models.Project:
-    """Конвертация из структуры БД (ORM) в чистый Доменный Агрегат."""
     domain_tasks = [
         domain_models.Task(
             id=t.id,
@@ -48,7 +47,6 @@ def map_orm_to_domain(orm_proj: orm_models.Project) -> domain_models.Project:
     )
 
 def update_orm_from_domain(domain_proj: domain_models.Project, orm_proj: orm_models.Project) -> None:
-    """Перенос вычисленных параметров СРМ обратно в сессионные ORM-объекты."""
     domain_tasks_dict = {t.id: t for t in domain_proj.tasks}
     
     for orm_task in orm_proj.tasks:
