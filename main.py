@@ -21,7 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- Схемы ---
+
 
 class ProjectCreate(BaseModel):
     name: str
@@ -44,7 +44,7 @@ class TaskUpdate(BaseModel):
     color: Optional[str] = None
     early_start: Optional[str] = None
 
-# --- Проекты ---
+
 
 @app.get("/projects")
 def get_projects():
@@ -125,19 +125,17 @@ def update_project_settings(project_id: str, data: ProjectUpdate):
         if not project:
             raise HTTPException(status_code=404, detail="Проект не найден")
         
-        # Обновляем имя и настройки
         project.name = data.name
         project.settings = data.settings
         session.commit()
         
-        # Вызываем перерасчет графика (смещение задач), чтобы Gantt обновился
         repo = SqlAlchemyProjectRepository(session)
         service = ProjectSchedulingService(repo, session)
         service.calculate_and_save_schedule(uuid.UUID(project_id), optimize=True)
         
         return {"ok": True}
 
-# --- Задачи ---
+
 
 @app.post("/projects/{project_id}/tasks")
 def create_task(project_id: str, data: TaskCreate):
@@ -160,7 +158,7 @@ def delete_task(task_id: str):
 class DependencyCreate(BaseModel):
     predecessor_id: str
     follower_id: str
-    type: str = "FS"  # дефолт FS, но фронт может передать SS/FF/SF
+    type: str = "FS"  
     lag_hours: float = 0.0
 
 @app.post("/projects/{project_id}/dependencies")
@@ -192,7 +190,7 @@ def update_task(task_id: str, data: TaskUpdate):
         if data.color is not None:
             task.color = data.color
         if data.early_start is not None:
-            task.early_start = datetime.fromisoformat(data.early_start.replace('Z', '+00:00'))  # 👈 было start_date
+            task.early_start = datetime.fromisoformat(data.early_start.replace('Z', '+00:00'))  
         session.commit()
         return {"ok": True}
 
@@ -223,21 +221,21 @@ def get_recommendations(project_id: str):
             raise HTTPException(status_code=500, detail=str(e))
         
         
-# --- Расчёт CPM ---
+
 
 @app.post("/projects/{project_id}/schedule")
-def run_schedule(project_id: str, optimize: bool = False):  # 👈 Добавили чтение ?optimize=true
+def run_schedule(project_id: str, optimize: bool = False):  
     with SessionLocal() as session:
         repo = SqlAlchemyProjectRepository(session)
         service = ProjectSchedulingService(repo, session)
         
-        # Передаем параметр оптимизации в сервис приложения
+        
         ok, msg = service.calculate_and_save_schedule(uuid.UUID(project_id), optimize=optimize)
         if not ok:
             raise HTTPException(status_code=400, detail=msg)
         return {"ok": True, "message": msg}
 
-# --- Точка входа ---
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
