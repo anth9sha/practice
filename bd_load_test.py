@@ -62,5 +62,4 @@ def seed_database(num_tasks=30):
         db.close()
 
 if __name__ == "__main__":
-    # Вы можете менять количество задач здесь
-    seed_database(num_tasks=10)
+    seed_database(num_tasks=40)

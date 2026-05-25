@@ -1,10 +1,25 @@
-import React, { useState } from 'react';
+  import React, { useState, useEffect } from 'react'; 
 
-export const ProjectModal = ({ isOpen, onClose, onSave }) => {
-  const [name, setName] = useState('');
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('18:00');
-  const [workDays, setWorkDays] = useState([1, 2, 3, 4, 5]);
+  export const ProjectModal = ({ isOpen, onClose, onSave, project }) => {
+    const [name, setName] = useState('');
+    const [startTime, setStartTime] = useState('09:00');
+    const [endTime, setEndTime] = useState('18:00');
+    const [workDays, setWorkDays] = useState([1, 2, 3, 4, 5]);
+  
+    useEffect(() => {
+    if (project) {
+      setName(project.name || '');
+      setStartTime(project.settings?.workingHours?.start || '09:00');
+      setEndTime(project.settings?.workingHours?.end || '18:00');
+      setWorkDays(project.settings?.workDays || [1, 2, 3, 4, 5]);
+    } else {
+      // Сброс при открытии окна создания
+      setName('');
+      setStartTime('09:00');
+      setEndTime('18:00');
+      setWorkDays([1, 2, 3, 4, 5]);
+    }
+}, [project, isOpen]);
 
   if (!isOpen) return null;
 
@@ -20,7 +35,9 @@ export const ProjectModal = ({ isOpen, onClose, onSave }) => {
   return (
     <div style={overlayStyle}>
       <div style={modalStyle}>
-        <h3 style={{ marginTop: 0 }}> Новый проект</h3>
+        <h3 style={{ marginTop: 0 }}>
+          {project ? 'Редактировать проект' : 'Новый проект'}
+        </h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
           <label style={labelStyle}>Название проекта
             <input style={inputStyle} value={name} onChange={e => setName(e.target.value)} placeholder="Введите название..." />
@@ -52,7 +69,21 @@ export const ProjectModal = ({ isOpen, onClose, onSave }) => {
           </div>
 
           <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-            <button onClick={() => { onSave({ name, startTime, endTime, workDays }); onClose(); }} style={saveBtnStyle}>Создать проект</button>
+           <button 
+            onClick={() => { 
+              onSave({ 
+                name: name, 
+                settings: {
+                  workingHours: { start: startTime, end: endTime },
+                  workDays: workDays
+                }
+              });
+              onClose(); 
+            }} 
+            style={saveBtnStyle}
+          >
+            {project ? 'Сохранить изменения' : 'Создать проект'}
+          </button>
             <button onClick={onClose} style={cancelBtnStyle}>Отмена</button>
           </div>
         </div>

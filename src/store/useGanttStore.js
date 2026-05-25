@@ -8,6 +8,7 @@ export const useGanttStore = create((set, get) => ({
   projects: [],
   currentProjectId: null,
   tasks: [],
+  recommendations: [], 
   viewMode: ViewMode.Day,
   selectedTaskId: null,
   calendarExceptions: [],
@@ -27,6 +28,21 @@ export const useGanttStore = create((set, get) => ({
     const data = await res.json()
     set({ projects: data, currentProjectId: data[0]?.id || null })
     if (data[0]) get().fetchProject(data[0].id)
+  },
+
+  fetchRecommendations: async (projectId) => {
+    try {
+      const res = await fetch(`${API}/projects/${projectId}/recommendations`);
+      if (res.ok) {
+        const data = await res.json();
+        console.log("=== ОТВЕТ РЕКОМЕНДАТЕЛЬНОЙ СИСТЕМЫ ===", data);
+        set({ recommendations: data }); 
+      } else {
+        console.error("Сервер вернул ошибку при загрузке рекомендаций");
+      }
+    } catch (error) {
+      console.error("Не удалось подключиться к эндпоинту рекомендаций:", error);
+    }
   },
 
   addProject: async (projectData) => {
@@ -62,12 +78,18 @@ export const useGanttStore = create((set, get) => ({
   // --- Задачи ---
 
   fetchProject: async (projectId) => {
+    try {
     const res = await fetch(`${API}/projects/${projectId}`)
     const data = await res.json()
     set((state) => ({
       tasks: data.tasks.map(t => ({ ...t, project_id: projectId })),
       projects: state.projects.map(p => p.id === projectId ? { ...p, settings: data.settings } : p)
     }))
+    await get().fetchRecommendations(projectId);
+  }
+    catch (error) {
+      console.error("Ошибка загрузки данных проекта:", error)
+    }
   },
 
   addTask: async (data) => {
@@ -163,6 +185,7 @@ export const useGanttStore = create((set, get) => ({
   runSchedule: async (projectId) => {
     await fetch(`${API}/projects/${projectId}/schedule`, { method: 'POST' })
     await get().fetchProject(projectId)
+    await get().fetchProject(projectId)
   },
 
   optimizeProjectSchedule: async (projectId) => {
@@ -172,6 +195,7 @@ export const useGanttStore = create((set, get) => ({
       
       // Заново запрашиваем обновленный проект с новыми датами
       await get().fetchProject(projectId)
+      await get().fetchRecommendations(projectId);
       
       // Сбрасываем стек Undo/Redo, так как структура времени полностью переписана
       set({ undoStack: [], redoStack: [] })
@@ -234,7 +258,8 @@ export const useGanttStore = create((set, get) => ({
             body: JSON.stringify({ early_start })
           })
         }))
-        await get().runSchedule(projectId)
+        await get().runSchedule(projectId)  
+        await get().fetchRecommendations(projectId);
       }
     })
   },

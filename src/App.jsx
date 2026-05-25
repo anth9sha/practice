@@ -8,7 +8,19 @@ import 'react-calendar/dist/Calendar.css';
 import './Calendar.css'; 
 import { ProjectModal } from './components/ProjectModal';
 
-// компонент таблицы деталей
+const API_URL = 'http://localhost:8000';
+
+const formatDate = (isoString) => {
+  if (!isoString) return 'Не рассчитано'
+  return new Date(isoString).toLocaleString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Moscow' 
+  })
+}
 const TaskDetailsTable = ({ task, onClose, onEdit, onDelete }) => (
   <div style={{ padding: '30px', background: '#252525', color: '#fff', height: '100%', overflowY: 'auto' }}>
     <button 
@@ -23,13 +35,13 @@ const TaskDetailsTable = ({ task, onClose, onEdit, onDelete }) => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginTop: '20px' }}>
       <div style={detailBoxStyle}><strong>Название:</strong> {task.name}</div>
       <div style={detailBoxStyle}><strong>Длительность:</strong> {task.duration_hours} ч.</div>
-      <div style={detailBoxStyle}><strong>Ранний старт (ES):</strong> {task.early_start || 'Не рассчитано'}</div>
-      <div style={detailBoxStyle}><strong>Ранний финиш (EF):</strong> {task.early_finish || 'Не рассчитано'}</div>
-      <div style={detailBoxStyle}><strong>Поздний старт (LS):</strong> {task.late_start || 'Не рассчитано'}</div>
-      <div style={detailBoxStyle}><strong>Поздний финиш (LF):</strong> {task.late_finish || 'Не рассчитано'}</div>
+      <div style={detailBoxStyle}><strong>Ранний старт (ES):</strong> {formatDate(task.early_start) || 'Не рассчитано'}</div>
+      <div style={detailBoxStyle}><strong>Ранний финиш (EF):</strong> {formatDate(task.early_finish) || 'Не рассчитано'}</div>
+      <div style={detailBoxStyle}><strong>Поздний старт (LS):</strong> {formatDate(task.late_start) || 'Не рассчитано'}</div>
+      <div style={detailBoxStyle}><strong>Поздний финиш (LF):</strong> {formatDate(task.late_finish) || 'Не рассчитано'}</div>
       <div style={detailBoxStyle}><strong>Резерв времени:</strong> {task.total_float || 0} ч.</div>
       <div style={detailBoxStyle}>
-        <strong>Критичность:</strong> {task.is_critical ? <span style={{color: '#ff4d4f'}}>🔥 КРИТИЧЕСКАЯ</span> : '✅ В норме'}
+        <strong>Критичность:</strong> {task.is_critical ? <span style={{color: '#ff4d4f'}}> КРИТИЧЕСКАЯ</span> : ' В норме'}
       </div>
     </div>
 
@@ -80,7 +92,8 @@ function App() {
         toggleException,
         undoStack, redoStack, undo, redo,
         fetchProjects, moveTaskStart,
-        optimizeProjectSchedule
+        optimizeProjectSchedule,
+        recommendations
       } = useGanttStore();
         
     React.useEffect(() => {
@@ -89,6 +102,7 @@ function App() {
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingTask, setEditingTask] = React.useState(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = React.useState(false);
+  const [isEditMode, setIsEditMode] = React.useState(false);
   const [showCriticalOnly, setShowCriticalOnly] = React.useState(false);
 
   const currentProjectTasks = tasks.filter(t => t.project_id === currentProjectId);
@@ -106,12 +120,70 @@ function App() {
 
 
   const handleAddProject = () => {
+    setIsEditMode(false);
     setIsProjectModalOpen(true); 
   };
 
-  const handleSaveProject = (projectData) => {
-    addProject(projectData); 
-    setIsProjectModalOpen(false);
+  const handleSaveProject = async (projectData) => {
+    try {
+      const response = await fetch(`${API_URL}/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(projectData) // Отправляем projectData напрямую
+      });
+      
+      if (response.ok) {
+        window.location.reload(); 
+      } else {
+        alert("Ошибка при создании проекта");
+      }
+    } catch (e) {
+      alert("Сетевая ошибка");
+    }
+  };
+
+ const handleDeleteProject = async (projectId) => {
+    if (!projectId) return;
+    
+    // Используем API_URL
+    if (window.confirm("Вы уверены, что хотите удалить проект?")) {
+      try {
+        const response = await fetch(`${API_URL}/projects/${projectId}`, { method: 'DELETE' });
+        
+        if (response.ok) {
+          window.location.reload(); 
+        } else {
+          const errorText = await response.text();
+          alert(`Ошибка удаления: ${errorText}`);
+        }
+      } catch (e) {
+        alert(`Сетевая ошибка: ${e.message}`);
+      }
+    }
+};
+
+const handleUpdateProject = async (projectId, projectData) => {
+    console.log("DEBUG: Отправляю на сервер:", JSON.stringify(projectData));
+
+    try {
+      // ВАЖНО: Добавлено /settings в конец URL
+      const response = await fetch(`${API_URL}/projects/${projectId}/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(projectData) 
+      });
+      
+      const result = await response.text();
+      
+      if (response.ok) {
+        window.location.reload(); 
+      } else {
+        alert(`Ошибка сервера (${response.status}): ${result}`);
+      }
+    } catch (e) {
+      console.error("DEBUG: Сетевая ошибка:", e);
+      alert("Сетевая ошибка. Проверьте консоль F12.");
+    }
   };
 
   const handleEditClick = (task) => {
@@ -227,19 +299,34 @@ const ganttTasks = currentProjectTasks
         <header style={{ padding: '15px 25px', borderBottom: '1px solid #333', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#252525' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
             <h1 style={{ margin: 0, fontSize: '18px' }}>
-               {projects.find(p => p.id === currentProjectId)?.name || 'Gantt Editor'}
+              {projects.find(p => p.id === currentProjectId)?.name || 'Gantt Editor'}
             </h1>
-            <select value={viewMode} onChange={(e) => setViewMode(e.target.value)} style={selectStyle}>
-              <option value={ViewMode.Hour}>Часы</option>
-              <option value={ViewMode.Day}>Дни</option>
-              <option value={ViewMode.Week}>Неделя</option>
-            </select>
+
+              {/* КНОПКИ УПРАВЛЕНИЯ ПРОЕКТОМ */}
+              {currentProjectId && (
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button 
+                  onClick={() => { setIsEditMode(true); setIsProjectModalOpen(true); }} 
+                  style={{...addButtonStyle, background: '#607d8b'}}>
+                    Редактировать
+                  </button>
+                  <button onClick={() => handleDeleteProject(currentProjectId)} style={{...addButtonStyle, background: '#f44336'}}>
+                    Удалить
+                  </button>
+                </div>
+              )}
+
+              <select value={viewMode} onChange={(e) => setViewMode(e.target.value)} style={selectStyle}>
+                <option value={ViewMode.Hour}>Часы</option>
+                <option value={ViewMode.Day}>Дни</option>
+                <option value={ViewMode.Week}>Неделя</option>
+              </select>
           </div>
           
           {currentProjectId && (
             <div style={{ display: 'flex', gap: '10px' }}>
               
-              {/* КНОПКА ОПТИМИЗАЦИИ СРОКОВ */}
+              
               <button
                 onClick={() => optimizeProjectSchedule(currentProjectId)}
                 style={{
@@ -248,7 +335,7 @@ const ganttTasks = currentProjectTasks
                 }}
                 title="Сбросить ручные сдвиги и сжать расписание до минимума"
               >
-                ⚡ Оптимизировать сроки
+                Оптимизировать сроки
               </button>
 
               <button 
@@ -320,7 +407,7 @@ const ganttTasks = currentProjectTasks
 
           <main style={{ flex: 1, backgroundColor: '#fff', position: 'relative', overflow: 'hidden' }}>
             {!currentProjectId ? (
-              // ЭКРАН ЕСЛИ НЕТ ПРОЕКТА
+             
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', backgroundColor: '#1a1a1a' }}>
                 <h2 style={{ color: '#fff', marginBottom: '10px' }}>Нет активных проектов</h2>
                 <p style={{ color: '#888', marginBottom: '20px' }}>Создайте свой первый проект, чтобы начать планирование.</p>
@@ -329,65 +416,60 @@ const ganttTasks = currentProjectTasks
                 </button>
               </div>
             ) : selectedTaskId ? (
-              // ПРОКИДЫВАЕМ УДАЛЕНИЕ СЮДА
+             
               <TaskDetailsTable 
                 task={selectedTask} 
                 onClose={() => setSelectedTask(null)} 
                 onEdit={handleEditClick} 
                 onDelete={(id) => {
-                  setSelectedTask(null); // Сначала «закрываем» детальный вид
-                  deleteTask(id);        // Затем удаляем задачу из хранилища
+                  setSelectedTask(null); 
+                  deleteTask(id);        
   }}
               />
-  ) : (
+) : (
     ganttTasks.length > 0 ? (
-      <Gantt 
-        tasks={ganttTasks} 
-        viewMode={viewMode} 
-        locale="rus"
-        listCellWidth="0px"
-        timeStep={60} 
-        columnWidth={viewMode === ViewMode.Hour ? 60 : 100}
-        onDateChange={handleTaskChange}
-        onSelect={(task) => {
-          console.log("Выбрана задача на графике:", task.name);
+      <div 
+        style={{ 
+          height: 'calc(100vh - 67px)', 
+          width: '100%',
+          overflow: 'auto',             
+          background: '#1d1d1d', 
+          borderRadius: '8px',
+          border: '1px solid #333'
         }}
-        onClick={() => setSelectedTask(null)} 
-        barFill={80}
-        fontSize="14px" 
-        fontFamily="'Roboto', 'Helvetica', 'Arial', sans-serif"
-        headerHeight={60}
-        checkIsHoliday={(date) => {
-          const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-          const isException = calendarExceptions.includes(date.toDateString());
-          return isWeekend || isException; 
-  }}
-      />
+      >
+        <Gantt 
+          tasks={ganttTasks} 
+          viewMode={viewMode} 
+          locale="rus"
+          
+          listCellWidth=""               
+          TaskListHeader={() => null}   
+          TaskListTable={() => null}    
+          
+          timeStep={60} 
+          columnWidth={viewMode === ViewMode.Hour ? 60 : 100}
+          onDateChange={handleTaskChange}
+          onSelect={(task) => console.log("Выбрана задача:", task.name)}
+          onClick={() => setSelectedTask(null)} 
+          barFill={80}
+          fontSize="14px" 
+          fontFamily="'Roboto', 'Helvetica', 'Arial', sans-serif"
+          headerHeight={60}
+          rowHeight={45}
+        />
+      </div>
     ) : (
       <div style={{ color: '#888', padding: '50px', textAlign: 'center' }}>Проект пуст</div>
     )
   )}
-</main>
 
+</main>
 <aside style={{ 
-    width: '280px', 
-    minWidth: '280px', 
-    background: '#252525', 
-    borderLeft: '1px solid #333', 
-    padding: '15px', 
-    display: 'flex', 
-    flexDirection: 'column', 
-    gap: '15px',
-    flexShrink: 0 
+    width: '280px', minWidth: '280px', background: '#252525', borderLeft: '1px solid #333', padding: '15px', display: 'flex', flexDirection: 'column', gap: '15px', flexShrink: 0 
 }}>
   <h4 style={{ 
-      color: '#888', 
-      marginBottom: '15px', 
-      fontSize: '12px', 
-      textTransform: 'uppercase',
-      letterSpacing: '1px',
-      fontWeight: '600',
-      fontFamily: 'sans-serif'
+      color: '#888', marginBottom: '15px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: '600', fontFamily: 'sans-serif'
     }}>
       Рабочий календарь
     </h4>
@@ -431,7 +513,48 @@ const ganttTasks = currentProjectTasks
         })()}
      </div>
   </div>
-    )}
+ )}
+  {/* блок рекомендаций */}
+    <div style={{ marginTop: '25px', paddingTop: '20px', borderTop: '1px solid #444' }}>
+      <h3 style={{ margin: '0 0 15px 0', fontSize: '15px', color: '#fff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+         Рекомендательная система
+      </h3>
+      
+      {(!recommendations || recommendations.length === 0) ? (
+        <p style={{ color: '#888', fontSize: '13px', margin: 0, fontStyle: 'italic' }}>
+          Анализ графа завершен. Избыточных связей и критических узких мест не обнаружено.
+        </p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '350px', overflowY: 'auto', paddingRight: '5px' }}>
+          {recommendations.map((rec, idx) => {
+            const cardStyles = {
+              danger: { bg: 'rgba(244, 67, 54, 0.15)', border: '#f44336' },
+              warning: { bg: 'rgba(255, 152, 0, 0.15)', border: '#ff9800' },
+              success: { bg: 'rgba(76, 175, 80, 0.15)', border: '#4caf50' },
+              info: { bg: 'rgba(33, 150, 243, 0.15)', border: '#2196f3' }
+            }[rec.type] || { bg: '#333', border: '#555' };
+
+            return (
+              <div 
+                key={idx} 
+                style={{ 
+                  padding: '10px 12px', 
+                  background: cardStyles.bg, 
+                  borderLeft: `4px solid ${cardStyles.border}`, 
+                  borderRadius: '4px',
+                  fontSize: '12px',
+                  color: '#e0e0e0',
+                  lineHeight: '1.4'
+                }}
+              >
+                {rec.text}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>    
+   
 </aside>
 
         </div>
@@ -439,7 +562,15 @@ const ganttTasks = currentProjectTasks
             <ProjectModal 
               isOpen={isProjectModalOpen} 
               onClose={() => setIsProjectModalOpen(false)} 
-              onSave={handleSaveProject} 
+              onSave={(data) => {
+                if (isEditMode && currentProjectId) {
+                  handleUpdateProject(currentProjectId, data);
+                } else {
+                  handleSaveProject(data);
+                }
+                setIsProjectModalOpen(false);
+              }}
+              project={isEditMode ? projects.find(p => p.id === currentProjectId) : null} 
             />
 
       <TaskModal 

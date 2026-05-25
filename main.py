@@ -29,6 +29,9 @@ class ProjectCreate(BaseModel):
         "workDays": [1, 2, 3, 4, 5],
         "workingHours": {"start": "09:00", "end": "18:00"}
     }
+class ProjectUpdate(BaseModel):
+    name: str
+    settings: dict
 
 class TaskCreate(BaseModel):
     name: str
@@ -102,8 +105,36 @@ def delete_project(project_id: str):
         project = session.get(OrmProject, uuid.UUID(project_id))
         if not project:
             raise HTTPException(status_code=404, detail="Проект не найден")
+        
+        deps = session.scalars(select(OrmDependency).where(OrmDependency.project_id == uuid.UUID(project_id))).all()
+        for d in deps:
+            session.delete(d)
+        tasks = session.scalars(select(OrmTask).where(OrmTask.project_id == uuid.UUID(project_id))).all()
+        for t in tasks:
+            session.delete(t)
+            
         session.delete(project)
         session.commit()
+        return {"ok": True}
+    
+@app.put("/projects/{project_id}/settings")
+def update_project_settings(project_id: str, data: ProjectUpdate):
+    print(f"DEBUG: Получены данные для обновления: {data.dict()}")
+    with SessionLocal() as session:
+        project = session.get(OrmProject, uuid.UUID(project_id))
+        if not project:
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        
+        # Обновляем имя и настройки
+        project.name = data.name
+        project.settings = data.settings
+        session.commit()
+        
+        # Вызываем перерасчет графика (смещение задач), чтобы Gantt обновился
+        repo = SqlAlchemyProjectRepository(session)
+        service = ProjectSchedulingService(repo, session)
+        service.calculate_and_save_schedule(uuid.UUID(project_id), optimize=True)
+        
         return {"ok": True}
 
 # --- Задачи ---
@@ -180,6 +211,18 @@ def delete_dependency(project_id: str, follower_id: str):
             session.commit()
         return {"ok": True}
 
+@app.get("/projects/{project_id}/recommendations")
+def get_recommendations(project_id: str):
+    with SessionLocal() as session:
+        repo = SqlAlchemyProjectRepository(session)
+        service = ProjectSchedulingService(repo, session)
+        try:
+            items = service.get_project_recommendations(uuid.UUID(project_id))
+            return items
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+        
+        
 # --- Расчёт CPM ---
 
 @app.post("/projects/{project_id}/schedule")
