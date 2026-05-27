@@ -103,14 +103,23 @@ export const useGanttStore = create((set, get) => ({
         createdTaskId = newTask.id
 
         if (data.dependencies && data.dependencies.length > 0) {
-          const dep = data.dependencies[0]
-          await fetch(`${API}/projects/${projectId}/dependencies`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ predecessor_id: dep.targetId, follower_id: newTask.id, type: dep.type, lag_hours: 0 })
-          })
+          for (const dep of data.dependencies) {
+            const depRes = await fetch(`${API}/projects/${projectId}/dependencies`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ predecessor_id: dep.targetId, follower_id: newTask.id, type: dep.type, lag_hours: 0 })
+            })
+            if (!depRes.ok) {
+              const err = await depRes.json()
+              alert(err.detail)
+              // удаляем только что созданную задачу — она не нужна без корректных зависимостей
+              await fetch(`${API}/tasks/${newTask.id}`, { method: 'DELETE' })
+              await get().runSchedule(projectId)
+              return
+            }
+          }
         }
-        await get().runSchedule(projectId)
+      await get().runSchedule(projectId)
       },
       undo: async () => {
         if (createdTaskId) {
@@ -136,12 +145,19 @@ export const useGanttStore = create((set, get) => ({
         await fetch(`${API}/projects/${projectId}/dependencies?follower_id=${updatedTask.id}`, { method: 'DELETE' })
 
         if (updatedTask.dependencies && updatedTask.dependencies.length > 0) {
-          const dep = updatedTask.dependencies[0]
-          await fetch(`${API}/projects/${projectId}/dependencies`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ predecessor_id: dep.targetId, follower_id: updatedTask.id, type: dep.type, lag_hours: 0 })
-          })
+          for (const dep of updatedTask.dependencies) {
+            const depRes = await fetch(`${API}/projects/${projectId}/dependencies`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ predecessor_id: dep.targetId, follower_id: updatedTask.id, type: dep.type, lag_hours: 0 })
+            })
+            if (!depRes.ok) {
+              const err = await depRes.json()
+              alert(err.detail)
+              await get().runSchedule(projectId)
+              return
+            }
+          }
         }
         await get().runSchedule(projectId)
       },

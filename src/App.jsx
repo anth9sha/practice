@@ -108,10 +108,8 @@ function App() {
   const currentProjectTasks = tasks.filter(t => t.project_id === currentProjectId);
   const handleSaveTask = (taskData) => {
     if (editingTask) {
-      
       updateTask({ ...editingTask, ...taskData });
     } else {
-      
       addTask(taskData);
     }
     setEditingTask(null); 

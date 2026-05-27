@@ -8,6 +8,7 @@ from sqlalchemy import select
 from infrastructure.db.database import SessionLocal
 from infrastructure.db.repositories import SqlAlchemyProjectRepository
 from infrastructure.db.models import Project as OrmProject, Task as OrmTask, Dependency as OrmDependency
+from domain.services import find_cycle
 from application.services import ProjectSchedulingService
 from datetime import datetime
 
@@ -158,6 +159,19 @@ class DependencyCreate(BaseModel):
 def create_dependency(project_id: str, data: DependencyCreate):
     with SessionLocal() as session:
         from infrastructure.db.models import Dependency as OrmDependency
+        repo = SqlAlchemyProjectRepository(session)
+        project = repo.get_by_id(uuid.UUID(project_id))
+
+        from domain.models import Dependency as DomainDependency #создаем зависимость локально для проверки
+        test_dep = DomainDependency(
+            id=uuid.uuid4(),
+            predecessor_id=uuid.UUID(data.predecessor_id),
+            follower_id=uuid.UUID(data.follower_id),
+            type=data.type,
+            lag_hours=data.lag_hours
+        )
+        if find_cycle(project.tasks, project.dependencies + [test_dep]):
+            raise HTTPException(status_code=400, detail="Циклическая зависимость невозможна")
         dep = OrmDependency(
             id=uuid.uuid4(),
             project_id=uuid.UUID(project_id),
@@ -191,15 +205,15 @@ def update_task(task_id: str, data: TaskUpdate):
 def delete_dependency(project_id: str, follower_id: str):
     with SessionLocal() as session:
         from infrastructure.db.models import Dependency as OrmDependency
-        dep = session.scalars(
+        deps = session.scalars(
             select(OrmDependency).where(
                 OrmDependency.project_id == uuid.UUID(project_id),
                 OrmDependency.follower_id == uuid.UUID(follower_id)
             )
-        ).first()
-        if dep:
+        ).all()
+        for dep in deps:
             session.delete(dep)
-            session.commit()
+        session.commit()
         return {"ok": True}
 
 @app.get("/projects/{project_id}/recommendations")
