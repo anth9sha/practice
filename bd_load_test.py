@@ -6,7 +6,7 @@ from infrastructure.db.models import Project as OrmProject, Task as OrmTask, Dep
 def seed_database(num_tasks=30):
     db = SessionLocal()
     try:
-        print(f"--- Начало генерации проекта на {num_tasks} задач ---")
+        print(f" Начало генерации проекта на {num_tasks} задач ")
 
         project_id = uuid.uuid4()
         orm_project = OrmProject(
@@ -54,4 +54,4 @@ def seed_database(num_tasks=30):
         db.close()
 
 if __name__ == "__main__":
-    seed_database(num_tasks=40)
+    seed_database(num_tasks=15)

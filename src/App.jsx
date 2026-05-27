@@ -198,11 +198,12 @@ React.useEffect(() => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo]);
 
-const ganttTasks = currentProjectTasks
-  .filter(t => t.early_start && t.early_finish) // только рассчитанные
-  .sort((a, b) => {
-    return new Date(a.early_start) - new Date(b.early_start); // сортируем
-  })
+
+const validTasks = currentProjectTasks.filter(t => t.early_start && t.early_finish);
+const validTaskIds = new Set(validTasks.map(t => t.id));
+
+const ganttTasks = validTasks
+  .sort((a, b) => a.name.localeCompare(b.name)) 
   .map(t => {
     const startDate = new Date(t.early_start)
     const endDate = new Date(t.early_finish)
@@ -215,7 +216,11 @@ const ganttTasks = currentProjectTasks
       end: endDate,
       type: 'task',
       progress: 100,
-      dependencies: t.dependencies ? t.dependencies.map(d => d.targetId) : [],
+      dependencies: t.dependencies 
+        ? t.dependencies
+            .map(d => d.targetId)
+            .filter(targetId => validTaskIds.has(targetId)) 
+        : [],
       styles: {
         backgroundColor: taskColor,
         progressColor: taskColor,
@@ -223,7 +228,7 @@ const ganttTasks = currentProjectTasks
         progressSelectedColor: taskColor,
       },
     }
-  })
+  });
 
   const selectedTask = tasks.find(t => t.id === selectedTaskId);
   const debounceTimer = React.useRef(null)

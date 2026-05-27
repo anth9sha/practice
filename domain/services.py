@@ -133,13 +133,18 @@ def calculate_project_schedule(project: Project, optimize: bool = False) -> None
         raise ValueError("Обнаружен цикл в зависимостях.")
 
     sorted_tasks = topological_sort(tasks, dependencies)
+    effective_start = proj_start
+    if optimize:
+        valid_starts = [t.early_start for t in tasks if t.early_start]
+        if valid_starts:
+            effective_start = min(valid_starts)
 
     for task in sorted_tasks:
         incoming = [d for d in dependencies if d.follower_id == task.id]
 
         if not incoming:
             if optimize:
-                task.early_start = proj_start
+                task.early_start = effective_start
             elif task.early_start and task.early_start >= proj_start:
                 work_start = parse_hour(settings['workingHours']['start'])
                 if task.early_start.weekday() >= 5 or task.early_start.date() in holidays_set:
@@ -204,12 +209,18 @@ def calculate_project_schedule(project: Project, optimize: bool = False) -> None
                     options.append(foll.late_finish - lag_delta + duration_delta)
 
             task.late_finish = min(options) if options else project_finish
-
-        if task.late_finish < task.early_finish:
+        task.late_start = get_start_date(task.late_finish, task.duration_hours, holidays_set, settings)
+        if task.late_start > task.early_start:
+            task.late_start = task.early_start
+            task.late_finish = task.early_finish
+        elif (task.late_start - task.early_start).total_seconds() / 3600.0 < 1.0:
+            
+            task.late_start = task.early_start
             task.late_finish = task.early_finish
 
-        task.late_start = get_start_date(task.late_finish, task.duration_hours, holidays_set, settings)
         
-        diff = task.late_finish - task.early_finish
-        task.total_float = diff.total_seconds() / 3600
-        task.is_critical = (task.total_float <= 0.001)
+        start_float = (task.late_start - task.early_start).total_seconds() / 3600.0
+        finish_float = (task.late_finish - task.early_finish).total_seconds() / 3600.0
+
+        task.total_float = max(0.0, min(start_float, finish_float))
+        task.is_critical = (task.total_float < 1.0)

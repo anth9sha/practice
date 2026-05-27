@@ -112,7 +112,6 @@ export const useGanttStore = create((set, get) => ({
             if (!depRes.ok) {
               const err = await depRes.json()
               alert(err.detail)
-              // удаляем только что созданную задачу — она не нужна без корректных зависимостей
               await fetch(`${API}/tasks/${newTask.id}`, { method: 'DELETE' })
               await get().runSchedule(projectId)
               return

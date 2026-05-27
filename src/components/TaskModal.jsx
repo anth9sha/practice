@@ -49,7 +49,7 @@ export const TaskModal = ({ isOpen, onClose, onSave, availableTasks = [], initia
     <div style={overlayStyle}>
       <div style={modalStyle}>
         <h3 style={{ marginTop: 0 }}>
-          {initialData ? '✏️ Редактирование' : '➕ Новая задача'}
+          {initialData ? 'Редактирование' : '➕ Новая задача'}
         </h3>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
